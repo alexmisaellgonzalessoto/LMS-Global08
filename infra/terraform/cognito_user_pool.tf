@@ -12,6 +12,19 @@ resource "aws_cognito_user_pool" "lms" {
     allow_admin_create_user_only = true
   }
 
+  schema {
+    name                     = "institucion_id"
+    attribute_data_type      = "String"
+    developer_only_attribute = false
+    mutable                  = false
+    required                 = false
+
+    string_attribute_constraints {
+      min_length = "1"
+      max_length = "64"
+    }
+  }
+
   password_policy {
     minimum_length                   = 12
     require_lowercase                = true

@@ -6,6 +6,14 @@ resource "aws_cognito_user_pool_client" "frontend" {
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
 
+  read_attributes = [
+    "email",
+    "email_verified",
+    "custom:institucion_id"
+  ]
+
+  write_attributes = ["email"]
+
   explicit_auth_flows = [
     "ALLOW_USER_SRP_AUTH",
     "ALLOW_REFRESH_TOKEN_AUTH"
