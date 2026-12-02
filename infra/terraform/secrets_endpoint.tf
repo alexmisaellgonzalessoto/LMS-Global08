@@ -9,7 +9,10 @@ resource "aws_vpc_endpoint" "secrets_manager" {
     aws_subnet.application_az2.id
   ]
 
-  security_group_ids = [aws_security_group.application_endpoints.id]
+  security_group_ids = [
+    aws_security_group.application_endpoints.id,
+    aws_security_group.data_endpoints.id
+  ]
 
   tags = {
     Name = "lms-global08-endpoint-secretos-${var.environment}"
