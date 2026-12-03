@@ -34,4 +34,52 @@ async function iniciarIntento(pool, institucionId, cognitoSub, cursoId, evaluaci
   });
 }
 
-module.exports = { iniciarIntento };
+async function consultarPreguntasIntento(pool, institucionId, cognitoSub, cursoId, evaluacionId, despues = null) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if ([cursoId, evaluacionId].some(id => typeof id !== "string" || !uuid.test(id)) ||
+      (despues !== null && (typeof despues !== "string" || !uuid.test(despues)))) {
+    throw Object.assign(new Error("Los identificadores de la consulta no son validos."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const actor = await cliente.query(`
+      SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
+      WHERE u.cognito_sub = $1 AND u.institucion_id = $2 AND u.activo AND i.activa
+        AND EXISTS (SELECT 1 FROM usuarios_roles r WHERE r.institucion_id = u.institucion_id
+          AND r.usuario_id = u.id AND r.rol = 'estudiantes') FOR SHARE OF u
+    `, [cognitoSub, institucionId]);
+    const usuarioId = actor.rows[0]?.id;
+    if (!usuarioId) throw Object.assign(new Error("Se requiere un estudiante activo para consultar el intento."), { estado: 403 });
+    const curso = await cliente.query(`
+      SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
+        AND EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
+          AND p.curso_id = c.id AND p.usuario_id = $3 AND p.rol = 'estudiantes') FOR SHARE OF c
+    `, [institucionId, cursoId, usuarioId]);
+    if (!curso.rows.length) return null;
+    const evaluacion = await cliente.query("SELECT id FROM evaluaciones WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 AND publicada FOR SHARE", [institucionId, cursoId, evaluacionId]);
+    if (!evaluacion.rows.length) return null;
+    const intento = await cliente.query("SELECT id, finalizado_en FROM intentos_evaluacion WHERE institucion_id = $1 AND evaluacion_id = $2 AND usuario_id = $3 FOR SHARE", [institucionId, evaluacionId, usuarioId]);
+    if (!intento.rows.length) return null;
+    const ventana = await cliente.query("SELECT 1 FROM evaluaciones WHERE institucion_id = $1 AND id = $2 AND abre_en <= clock_timestamp() AND cierra_en > clock_timestamp()", [institucionId, evaluacionId]);
+    if (intento.rows[0].finalizado_en || !ventana.rows.length) throw Object.assign(new Error("El intento no esta disponible para responder."), { estado: 409 });
+    let orden = null;
+    if (despues) {
+      const cursor = await cliente.query("SELECT orden FROM preguntas_evaluacion WHERE institucion_id = $1 AND evaluacion_id = $2 AND id = $3", [institucionId, evaluacionId, despues]);
+      if (!cursor.rows.length) throw Object.assign(new Error("El cursor no pertenece a esta evaluacion."), { estado: 400 });
+      orden = cursor.rows[0].orden;
+    }
+    const resultado = await cliente.query(`
+      SELECT id, enunciado, orden, puntaje FROM preguntas_evaluacion
+      WHERE institucion_id = $1 AND evaluacion_id = $2 AND ($3::integer IS NULL OR orden > $3::integer)
+      ORDER BY orden LIMIT 51
+    `, [institucionId, evaluacionId, orden]);
+    const preguntas = resultado.rows.slice(0, 50);
+    const opciones = preguntas.length ? (await cliente.query("SELECT id, pregunta_id, texto, orden FROM opciones_pregunta WHERE institucion_id = $1 AND pregunta_id = ANY($2::uuid[]) ORDER BY pregunta_id, orden", [institucionId, preguntas.map(pregunta => pregunta.id)])).rows : [];
+    return {
+      preguntas: preguntas.map(pregunta => ({ ...pregunta, puntaje: Number(pregunta.puntaje),
+        opciones: opciones.filter(opcion => opcion.pregunta_id === pregunta.id).map(({ pregunta_id, ...opcion }) => opcion) })),
+      siguiente: resultado.rows.length > 50 ? preguntas[49].id : null
+    };
+  });
+}
+
+module.exports = { iniciarIntento, consultarPreguntasIntento };

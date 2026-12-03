@@ -5,8 +5,9 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
   const pregunta = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/preguntas$/.exec(ruta);
   const publicacion = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/publicacion$/.exec(ruta);
   const intento = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/mi-intento$/.exec(ruta);
-  if (!curso && !pregunta && !publicacion && !intento) return false;
-  const permitidos = intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["POST"] : ["GET", "POST"];
+  const cuestionario = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/mi-intento\/preguntas$/.exec(ruta);
+  if (!curso && !pregunta && !publicacion && !intento && !cuestionario) return false;
+  const permitidos = cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -14,6 +15,13 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (cuestionario) {
+      const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
+      const datos = await servicio.consultarPreguntasIntento(solicitud.tokenAcceso, solicitud.usuario.id, cuestionario[1], cuestionario[2], cursor);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos || { mensaje: "Intento o evaluacion no encontrado." }));
+      return true;
+    }
     if (intento) {
       solicitud.resume();
       const datos = await servicio.iniciarIntento(solicitud.tokenAcceso, solicitud.usuario.id, intento[1], intento[2]);
@@ -52,7 +60,7 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio de evaluaciones no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
-      : estado === 409 ? (intento ? "La evaluacion no esta dentro de su horario de disponibilidad." : publicacion ? "La evaluacion requiere preguntas completas y una apertura futura." : "La evaluacion no admite cambios o la posicion de la pregunta ya esta ocupada.")
+      : estado === 409 ? (cuestionario ? "El intento esta finalizado o fuera del horario permitido." : intento ? "La evaluacion no esta dentro de su horario de disponibilidad." : publicacion ? "La evaluacion requiere preguntas completas y una apertura futura." : "La evaluacion no admite cambios o la posicion de la pregunta ya esta ocupada.")
       : estado === 413 ? "El contenido supera el limite de 4096 bytes."
       : estado === 415 ? "Se requiere contenido JSON." : "No se pudo autorizar el acceso a las evaluaciones." }));
   }
