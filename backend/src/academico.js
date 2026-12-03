@@ -1,14 +1,22 @@
 const { leerJson } = require("./lectura_json");
 
 async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
-  if (ruta !== "/api/academico/cursos") return false;
-  if (!["GET", "POST"].includes(solicitud.method)) {
-    respuesta.setHeader("Allow", "GET, POST");
+  const inscripcion = /^\/api\/academico\/cursos\/([^/]+)\/participantes\/([^/]+)$/.exec(ruta);
+  if (!inscripcion && ruta !== "/api/academico/cursos") return false;
+  if (inscripcion ? solicitud.method !== "PUT" : !["GET", "POST"].includes(solicitud.method)) {
+    respuesta.setHeader("Allow", inscripcion ? "PUT" : "GET, POST");
     respuesta.writeHead(405);
     respuesta.end(JSON.stringify({ mensaje: "Metodo no permitido." }));
     return true;
   }
   try {
+    if (inscripcion) {
+      const contenido = await leerJson(solicitud);
+      const participante = await servicio.inscribir(solicitud.tokenAcceso, solicitud.usuario.id, inscripcion[1], inscripcion[2], contenido);
+      respuesta.writeHead(participante ? 200 : 404);
+      respuesta.end(JSON.stringify(participante ? { participante } : { mensaje: "Curso o usuario no encontrado." }));
+      return true;
+    }
     if (solicitud.method === "POST") {
       const contenido = await leerJson(solicitud);
       const curso = await servicio.crear(solicitud.tokenAcceso, solicitud.usuario.id, contenido);
@@ -26,7 +34,7 @@ async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio academico no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
-      : estado === 409 ? "Ya existe un curso con ese codigo en la institucion."
+      : estado === 409 ? (inscripcion ? "La inscripcion requiere un curso y usuario activos y un rol vigente." : "Ya existe un curso con ese codigo en la institucion.")
       : estado === 413 ? "El contenido supera el limite de 4096 bytes."
       : estado === 415 ? "Se requiere contenido JSON."
       : "No se pudo autorizar el acceso a los cursos." }));
