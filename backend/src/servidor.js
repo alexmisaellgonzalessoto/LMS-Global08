@@ -4,8 +4,10 @@ const { atenderUsuarios } = require("./usuarios");
 const { crearServicioPerfiles } = require("./servicio_perfiles");
 const { crearServicioCursos } = require("./servicio_cursos");
 const { atenderAcademico } = require("./academico");
+const { crearServicioTareas } = require("./servicio_tareas");
+const { atenderTareas } = require("./rutas_tareas");
 
-function crearServidor({ verificador = crearVerificador(), perfiles = crearServicioPerfiles(), cursos = crearServicioCursos() } = {}) {
+function crearServidor({ verificador = crearVerificador(), perfiles = crearServicioPerfiles(), cursos = crearServicioCursos(), tareas = crearServicioTareas() } = {}) {
   const servidor = http.createServer(async (solicitud, respuesta) => {
     respuesta.setHeader("Content-Type", "application/json; charset=utf-8");
     respuesta.setHeader("Cache-Control", "no-store");
@@ -64,12 +66,15 @@ function crearServidor({ verificador = crearVerificador(), perfiles = crearServi
     if (await atenderAcademico(solicitud, respuesta, ruta, cursos)) {
       return;
     }
+    if (await atenderTareas(solicitud, respuesta, ruta, tareas)) {
+      return;
+    }
 
     respuesta.writeHead(404);
     respuesta.end(JSON.stringify({ mensaje: "Ruta no encontrada." }));
   });
   servidor.once("close", () => {
-    Promise.all([perfiles, cursos].map(servicio => Promise.resolve().then(() => servicio.cerrar?.()))).catch(() => {
+    Promise.all([perfiles, cursos, tareas].map(servicio => Promise.resolve().then(() => servicio.cerrar?.()))).catch(() => {
       console.error("No se pudieron cerrar los servicios de datos.");
     });
   });
