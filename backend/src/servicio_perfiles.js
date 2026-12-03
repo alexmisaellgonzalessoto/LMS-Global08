@@ -1,6 +1,6 @@
 const { crearPool } = require("./base_datos");
 const { crearResolverInstitucion } = require("./institucion_cognito");
-const { obtenerPerfil } = require("./perfiles");
+const { obtenerPerfil, listarUsuarios } = require("./perfiles");
 
 function crearServicioPerfiles({ resolverInstitucion = crearResolverInstitucion(), abrirPool = crearPool } = {}) {
   let pool;
@@ -12,6 +12,11 @@ function crearServicioPerfiles({ resolverInstitucion = crearResolverInstitucion(
     },
     async cerrar() {
       if (pool) await pool.end();
+    },
+    async listar(token, usuarioId, despues) {
+      const institucionId = await resolverInstitucion(token, usuarioId);
+      pool ||= abrirPool();
+      return listarUsuarios(pool, institucionId, usuarioId, despues);
     }
   };
 }

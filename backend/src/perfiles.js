@@ -19,4 +19,32 @@ async function obtenerPerfil(pool, institucionId, cognitoSub) {
   });
 }
 
-module.exports = { obtenerPerfil };
+async function listarUsuarios(pool, institucionId, cognitoSub, despues = null) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (typeof cognitoSub !== "string" || !uuid.test(cognitoSub)) {
+    throw new Error("El usuario debe tener un identificador UUID valido");
+  }
+  if (despues !== null && (typeof despues !== "string" || !uuid.test(despues))) {
+    throw Object.assign(new Error("El cursor de paginacion no es valido."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const permiso = await cliente.query(`
+      SELECT 1 FROM usuarios u
+      JOIN instituciones i ON i.id = u.institucion_id
+      JOIN usuarios_roles r ON r.institucion_id = u.institucion_id AND r.usuario_id = u.id
+      WHERE u.cognito_sub = $1 AND u.institucion_id = $2 AND u.activo AND i.activa
+        AND r.rol IN ('administradores', 'responsables_institucion')
+      LIMIT 1
+    `, [cognitoSub, institucionId]);
+    if (!permiso.rows.length) return null;
+    const resultado = await cliente.query(`
+      SELECT id, correo, nombre, activo FROM usuarios
+      WHERE institucion_id = $1 AND ($2::uuid IS NULL OR id > $2::uuid)
+      ORDER BY id LIMIT 51
+    `, [institucionId, despues]);
+    const usuarios = resultado.rows.slice(0, 50);
+    return { usuarios, siguiente: resultado.rows.length > 50 ? usuarios[49].id : null };
+  });
+}
+
+module.exports = { obtenerPerfil, listarUsuarios };

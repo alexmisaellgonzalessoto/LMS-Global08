@@ -43,7 +43,7 @@ test("El backend verifica los tokens antes de admitir solicitudes a la API", asy
   const base = `http://127.0.0.1:${servidor.address().port}`;
 
   async function solicitar(token) {
-    return fetch(`${base}/api/usuarios`, {
+    return fetch(`${base}/api/inexistente`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
     });
   }

@@ -1,5 +1,6 @@
 async function atenderUsuarios(solicitud, respuesta, ruta, perfiles) {
-  if (ruta !== "/api/usuarios/perfil") {
+  const listado = ruta === "/api/usuarios";
+  if (!listado && ruta !== "/api/usuarios/perfil") {
     return false;
   }
 
@@ -11,20 +12,24 @@ async function atenderUsuarios(solicitud, respuesta, ruta, perfiles) {
   }
 
   try {
-    const usuario = await perfiles.obtener(solicitud.tokenAcceso, solicitud.usuario.id);
-    if (!usuario) {
+    const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
+    const datos = listado
+      ? await perfiles.listar(solicitud.tokenAcceso, solicitud.usuario.id, cursor)
+      : await perfiles.obtener(solicitud.tokenAcceso, solicitud.usuario.id);
+    if (!datos) {
       respuesta.writeHead(403);
-      respuesta.end(JSON.stringify({ mensaje: "El usuario no tiene un perfil activo en su institucion." }));
+      respuesta.end(JSON.stringify({ mensaje: "El usuario no tiene permiso para realizar esta consulta." }));
       return true;
     }
     respuesta.writeHead(200);
-    respuesta.end(JSON.stringify({ usuario }));
+    respuesta.end(JSON.stringify(listado ? datos : { usuario: datos }));
   } catch (error) {
-    const estado = [401, 403].includes(error.estado) ? error.estado : 503;
+    const estado = [400, 401, 403].includes(error.estado) ? error.estado : 503;
     if (estado === 401) respuesta.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503
       ? "El servicio de perfiles no esta disponible."
+      : estado === 400 ? "El cursor de paginacion no es valido."
       : "No se pudo autorizar el acceso al perfil." }));
   }
   return true;
