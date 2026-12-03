@@ -2,14 +2,23 @@ const { leerJson } = require("./lectura_json");
 
 async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
   const curso = /^\/api\/evaluaciones\/cursos\/([^/]+)$/.exec(ruta);
-  if (!curso) return false;
-  if (!["GET", "POST"].includes(solicitud.method)) {
-    respuesta.setHeader("Allow", "GET, POST");
+  const pregunta = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/preguntas$/.exec(ruta);
+  if (!curso && !pregunta) return false;
+  const permitidos = pregunta ? ["POST"] : ["GET", "POST"];
+  if (!permitidos.includes(solicitud.method)) {
+    respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
     respuesta.end(JSON.stringify({ mensaje: "Metodo no permitido." }));
     return true;
   }
   try {
+    if (pregunta) {
+      const contenido = await leerJson(solicitud);
+      const datos = await servicio.agregarPregunta(solicitud.tokenAcceso, solicitud.usuario.id, pregunta[1], pregunta[2], contenido);
+      respuesta.writeHead(datos ? 201 : 404);
+      respuesta.end(JSON.stringify(datos ? { pregunta: datos } : { mensaje: "Evaluacion o curso no encontrado." }));
+      return true;
+    }
     if (solicitud.method === "POST") {
       const contenido = await leerJson(solicitud);
       const evaluacion = await servicio.crear(solicitud.tokenAcceso, solicitud.usuario.id, curso[1], contenido);
@@ -22,11 +31,12 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
     respuesta.writeHead(datos ? 200 : 404);
     respuesta.end(JSON.stringify(datos || { mensaje: "Curso no encontrado." }));
   } catch (error) {
-    const estado = [400, 401, 403, 413, 415].includes(error.estado) ? error.estado : 503;
+    const estado = [400, 401, 403, 409, 413, 415].includes(error.estado) ? error.estado : 503;
     if (estado === 401) respuesta.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio de evaluaciones no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
+      : estado === 409 ? "La evaluacion no admite cambios o la posicion de la pregunta ya esta ocupada."
       : estado === 413 ? "El contenido supera el limite de 4096 bytes."
       : estado === 415 ? "Se requiere contenido JSON." : "No se pudo autorizar el acceso a las evaluaciones." }));
   }
