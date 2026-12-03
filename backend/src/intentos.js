@@ -1,0 +1,37 @@
+const { conInstitucion } = require("./transacciones");
+
+async function iniciarIntento(pool, institucionId, cognitoSub, cursoId, evaluacionId) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if ([cursoId, evaluacionId].some(id => typeof id !== "string" || !uuid.test(id))) {
+    throw Object.assign(new Error("El curso o la evaluacion no son validos."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const actor = await cliente.query(`
+      SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
+      WHERE u.cognito_sub = $1 AND u.institucion_id = $2 AND u.activo AND i.activa FOR UPDATE OF u
+    `, [cognitoSub, institucionId]);
+    const usuarioId = actor.rows[0]?.id;
+    const rol = usuarioId && await cliente.query("SELECT 1 FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2 AND rol = 'estudiantes'", [institucionId, usuarioId]);
+    if (!rol?.rows.length) throw Object.assign(new Error("Se requiere un estudiante activo para rendir evaluaciones."), { estado: 403 });
+    const curso = await cliente.query(`
+      SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
+        AND EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
+          AND p.curso_id = c.id AND p.usuario_id = $3 AND p.rol = 'estudiantes') FOR UPDATE OF c
+    `, [institucionId, cursoId, usuarioId]);
+    if (!curso.rows.length) return null;
+    const evaluacion = await cliente.query("SELECT id FROM evaluaciones WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 AND publicada FOR UPDATE", [institucionId, cursoId, evaluacionId]);
+    if (!evaluacion.rows.length) return null;
+    const resultado = await cliente.query(`
+      INSERT INTO intentos_evaluacion (institucion_id, evaluacion_id, usuario_id, iniciado_en)
+      SELECT $1, $2, $3, clock_timestamp() FROM evaluaciones
+      WHERE institucion_id = $1 AND curso_id = $4 AND id = $2 AND publicada
+        AND abre_en <= clock_timestamp() AND cierra_en > clock_timestamp()
+      ON CONFLICT (institucion_id, evaluacion_id, usuario_id) DO UPDATE SET usuario_id = EXCLUDED.usuario_id
+      RETURNING id, evaluacion_id, iniciado_en, finalizado_en
+    `, [institucionId, evaluacionId, usuarioId, cursoId]);
+    if (!resultado.rows.length) throw Object.assign(new Error("La evaluacion no esta dentro de su horario de disponibilidad."), { estado: 409 });
+    return resultado.rows[0];
+  });
+}
+
+module.exports = { iniciarIntento };
