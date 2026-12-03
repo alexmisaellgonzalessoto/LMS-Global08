@@ -1,3 +1,5 @@
+const { crearServicioArchivos } = require("./servicio_archivos");
+const { atenderArchivos } = require("./rutas_archivos");
 const http = require("node:http");
 const { crearVerificador } = require("./autenticacion");
 const { atenderUsuarios } = require("./usuarios");
@@ -9,7 +11,7 @@ const { atenderTareas } = require("./rutas_tareas");
 const { crearServicioEvaluaciones } = require("./servicio_evaluaciones");
 const { atenderEvaluaciones } = require("./rutas_evaluaciones");
 
-function crearServidor({ verificador = crearVerificador(), perfiles = crearServicioPerfiles(), cursos = crearServicioCursos(), tareas = crearServicioTareas(), evaluaciones = crearServicioEvaluaciones() } = {}) {
+function crearServidor({ verificador = crearVerificador(), perfiles = crearServicioPerfiles(), cursos = crearServicioCursos(), tareas = crearServicioTareas(), evaluaciones = crearServicioEvaluaciones(), archivos = crearServicioArchivos() } = {}) {
   const servidor = http.createServer(async (solicitud, respuesta) => {
     respuesta.setHeader("Content-Type", "application/json; charset=utf-8");
     respuesta.setHeader("Cache-Control", "no-store");
@@ -75,11 +77,15 @@ function crearServidor({ verificador = crearVerificador(), perfiles = crearServi
       return;
     }
 
+    if (await atenderArchivos(solicitud, respuesta, ruta, archivos)) {
+      return;
+    }
+
     respuesta.writeHead(404);
     respuesta.end(JSON.stringify({ mensaje: "Ruta no encontrada." }));
   });
   servidor.once("close", () => {
-    Promise.all([perfiles, cursos, tareas, evaluaciones].map(servicio => Promise.resolve().then(() => servicio.cerrar?.()))).catch(() => {
+    Promise.all([perfiles, cursos, tareas, evaluaciones, archivos].map(servicio => Promise.resolve().then(() => servicio.cerrar?.()))).catch(() => {
       console.error("No se pudieron cerrar los servicios de datos.");
     });
   });
