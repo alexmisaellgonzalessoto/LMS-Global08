@@ -5,8 +5,9 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
   const publicacion = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/publicacion$/.exec(ruta);
   const entrega = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/mi-entrega$/.exec(ruta);
   const revision = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/entregas$/.exec(ruta);
-  if (!curso && !publicacion && !entrega && !revision) return false;
-  const permitidos = revision ? ["GET"] : publicacion ? ["PUT"] : entrega ? ["GET", "PUT"] : ["GET", "POST"];
+  const calificacion = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/entregas\/([^/]+)\/calificacion$/.exec(ruta);
+  if (!curso && !publicacion && !entrega && !revision && !calificacion) return false;
+  const permitidos = calificacion ? ["PUT"] : revision ? ["GET"] : publicacion ? ["PUT"] : entrega ? ["GET", "PUT"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -14,6 +15,13 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (calificacion) {
+      const contenido = await leerJson(solicitud);
+      const datos = await servicio.calificar(solicitud.tokenAcceso, solicitud.usuario.id, calificacion[1], calificacion[2], calificacion[3], contenido);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { calificacion: datos } : { mensaje: "Entrega, tarea o curso no encontrado." }));
+      return true;
+    }
     if (revision) {
       const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
       const datos = await servicio.listarEntregas(solicitud.tokenAcceso, solicitud.usuario.id, revision[1], revision[2], cursor);
@@ -58,7 +66,7 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio de tareas no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
-      : estado === 409 ? (entrega ? "El plazo de entrega ya vencio." : "No se puede publicar una tarea cuya fecha limite ya vencio.")
+      : estado === 409 ? (calificacion ? "Solo se puede calificar despues del cierre de la tarea." : entrega ? "El plazo de entrega ya vencio." : "No se puede publicar una tarea cuya fecha limite ya vencio.")
       : estado === 413 ? "El contenido supera el limite de 4096 bytes."
       : estado === 415 ? "Se requiere contenido JSON." : "No se pudo autorizar el acceso a las tareas." }));
   }
