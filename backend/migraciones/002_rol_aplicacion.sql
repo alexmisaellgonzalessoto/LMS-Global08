@@ -1,0 +1,10 @@
+BEGIN;
+
+CREATE ROLE lms_aplicacion
+  NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS;
+
+GRANT USAGE ON SCHEMA public TO lms_aplicacion;
+GRANT SELECT ON instituciones TO lms_aplicacion;
+GRANT SELECT, INSERT, UPDATE, DELETE ON usuarios, usuarios_roles TO lms_aplicacion;
+
+COMMIT;
