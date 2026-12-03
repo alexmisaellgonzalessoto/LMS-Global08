@@ -1,9 +1,10 @@
 const http = require("node:http");
 const { crearVerificador } = require("./autenticacion");
 const { atenderUsuarios } = require("./usuarios");
+const { crearServicioPerfiles } = require("./servicio_perfiles");
 
-function crearServidor({ verificador = crearVerificador() } = {}) {
-  return http.createServer(async (solicitud, respuesta) => {
+function crearServidor({ verificador = crearVerificador(), perfiles = crearServicioPerfiles() } = {}) {
+  const servidor = http.createServer(async (solicitud, respuesta) => {
     respuesta.setHeader("Content-Type", "application/json; charset=utf-8");
     respuesta.setHeader("Cache-Control", "no-store");
 
@@ -46,6 +47,7 @@ function crearServidor({ verificador = crearVerificador() } = {}) {
           id: identidad.sub,
           grupos: Array.isArray(identidad["cognito:groups"]) ? identidad["cognito:groups"] : []
         };
+        solicitud.tokenAcceso = coincidencia[1];
       } catch {
         respuesta.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
         respuesta.writeHead(401);
@@ -54,13 +56,19 @@ function crearServidor({ verificador = crearVerificador() } = {}) {
       }
     }
 
-    if (atenderUsuarios(solicitud, respuesta, ruta)) {
+    if (await atenderUsuarios(solicitud, respuesta, ruta, perfiles)) {
       return;
     }
 
     respuesta.writeHead(404);
     respuesta.end(JSON.stringify({ mensaje: "Ruta no encontrada." }));
   });
+  servidor.once("close", () => {
+    Promise.resolve().then(() => perfiles.cerrar?.()).catch(() => {
+      console.error("No se pudo cerrar el servicio de perfiles.");
+    });
+  });
+  return servidor;
 }
 
 if (require.main === module) {

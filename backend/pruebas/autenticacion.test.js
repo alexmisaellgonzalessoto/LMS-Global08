@@ -30,7 +30,14 @@ test("El backend verifica los tokens antes de admitir solicitudes a la API", asy
     return `${contenido}.${sign("RSA-SHA256", Buffer.from(contenido), claves.privateKey).toString("base64url")}`;
   }
 
-  const servidor = crearServidor({ verificador });
+  let rolesGuardados = ["docentes"];
+  const servidor = crearServidor({ verificador, perfiles: {
+    obtener: async (token, usuarioId) => {
+      assert.equal(usuarioId, "usuario-pruebas");
+      assert.ok(token);
+      return { id: usuarioId, roles: rolesGuardados };
+    }
+  } });
   await new Promise(resolve => servidor.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise(resolve => servidor.close(resolve)));
   const base = `http://127.0.0.1:${servidor.address().port}`;
@@ -89,7 +96,8 @@ test("El backend verifica los tokens antes de admitir solicitudes a la API", asy
     assert.equal((await fetch(`${base}/api/usuarios/perfil`)).status, 401);
   });
 
-  await t.test("El perfil no asigna un rol predeterminado cuando faltan grupos", async () => {
+  await t.test("El perfil devuelve los roles guardados aunque el token no tenga grupos", async () => {
+    rolesGuardados = [];
     const respuesta = await fetch(`${base}/api/usuarios/perfil`, {
       headers: { Authorization: `Bearer ${crearToken()}` }
     });

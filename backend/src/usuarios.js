@@ -1,11 +1,4 @@
-const rolesPermitidos = new Set([
-  "administradores",
-  "responsables_institucion",
-  "docentes",
-  "estudiantes"
-]);
-
-function atenderUsuarios(solicitud, respuesta, ruta) {
+async function atenderUsuarios(solicitud, respuesta, ruta, perfiles) {
   if (ruta !== "/api/usuarios/perfil") {
     return false;
   }
@@ -17,16 +10,23 @@ function atenderUsuarios(solicitud, respuesta, ruta) {
     return true;
   }
 
-  const roles = [...new Set(solicitud.usuario.grupos)]
-    .filter(rol => rolesPermitidos.has(rol));
-
-  respuesta.writeHead(200);
-  respuesta.end(JSON.stringify({
-    usuario: {
-      id: solicitud.usuario.id,
-      roles
+  try {
+    const usuario = await perfiles.obtener(solicitud.tokenAcceso, solicitud.usuario.id);
+    if (!usuario) {
+      respuesta.writeHead(403);
+      respuesta.end(JSON.stringify({ mensaje: "El usuario no tiene un perfil activo en su institucion." }));
+      return true;
     }
-  }));
+    respuesta.writeHead(200);
+    respuesta.end(JSON.stringify({ usuario }));
+  } catch (error) {
+    const estado = [401, 403].includes(error.estado) ? error.estado : 503;
+    if (estado === 401) respuesta.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
+    respuesta.writeHead(estado);
+    respuesta.end(JSON.stringify({ mensaje: estado === 503
+      ? "El servicio de perfiles no esta disponible."
+      : "No se pudo autorizar el acceso al perfil." }));
+  }
   return true;
 }
 
