@@ -4,8 +4,9 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
   const curso = /^\/api\/tareas\/cursos\/([^/]+)$/.exec(ruta);
   const publicacion = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/publicacion$/.exec(ruta);
   const entrega = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/mi-entrega$/.exec(ruta);
-  if (!curso && !publicacion && !entrega) return false;
-  const permitidos = publicacion ? ["PUT"] : entrega ? ["GET", "PUT"] : ["GET", "POST"];
+  const revision = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/entregas$/.exec(ruta);
+  if (!curso && !publicacion && !entrega && !revision) return false;
+  const permitidos = revision ? ["GET"] : publicacion ? ["PUT"] : entrega ? ["GET", "PUT"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -13,6 +14,13 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (revision) {
+      const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
+      const datos = await servicio.listarEntregas(solicitud.tokenAcceso, solicitud.usuario.id, revision[1], revision[2], cursor);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos || { mensaje: "Tarea o curso no encontrado." }));
+      return true;
+    }
     if (entrega) {
       if (solicitud.method === "GET") {
         const datos = await servicio.consultarEntrega(solicitud.tokenAcceso, solicitud.usuario.id, entrega[1], entrega[2]);
