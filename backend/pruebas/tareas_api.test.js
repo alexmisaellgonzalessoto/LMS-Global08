@@ -49,6 +49,10 @@ test("La consulta de tareas respeta instituciones, inscripciones y borradores", 
   const crear = (id = curso, contenido = contenidoTarea) => fetch(`${base}/api/tareas/cursos/${id}`, {
     method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido)
   });
+  let nuevaTarea;
+  const publicar = (idCurso = curso, idTarea = nuevaTarea, contenido = { publicada: true }) => fetch(`${base}/api/tareas/cursos/${idCurso}/${idTarea}/publicacion`, {
+    method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido)
+  });
 
   await t.test("El estudiante pagina solo tareas publicadas en orden de vencimiento", async () => {
     const primera = await consultar(curso, `?institucion=${institucionB}`);
@@ -83,6 +87,7 @@ test("La consulta de tareas respeta instituciones, inscripciones y borradores", 
       const respuesta = await crear();
       assert.equal(respuesta.status, 201);
       const { tarea } = await respuesta.json();
+      nuevaTarea = tarea.id;
       assert.equal(tarea.titulo, "Nueva tarea");
       assert.equal(tarea.descripcion, "Instrucciones");
       assert.equal(tarea.fecha_limite, contenidoTarea.fecha_limite);
@@ -125,6 +130,50 @@ test("La consulta de tareas respeta instituciones, inscripciones y borradores", 
     assert.equal((await respuesta.json()).tarea.fecha_limite, "2099-12-20T15:00:00.000Z");
   });
 
+  await t.test("Publicar una tarea la hace visible a estudiantes y repetir la solicitud es seguro", async () => {
+    for (const rol of ["docentes", "responsables_institucion"]) {
+      identidad = usuarios[rol].cognito_sub;
+      const respuesta = await publicar();
+      assert.equal(respuesta.status, 200);
+      assert.equal((await respuesta.json()).tarea.publicada, true);
+    }
+    identidad = usuarios.estudiantes.cognito_sub;
+    const a = await (await consultar()).json();
+    const b = await (await consultar(curso, `?despues=${a.siguiente}`)).json();
+    assert.ok([...a.tareas, ...b.tareas].some(tarea => tarea.id === nuevaTarea));
+    assert.equal((await publicar()).status, 403);
+    identidad = usuarios.responsables_institucion.cognito_sub;
+  });
+
+  await t.test("No publica tareas vencidas y conserva el borrador", async () => {
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE tareas SET fecha_limite = '2001-01-01T00:00:00Z' WHERE id = $1", [borrador]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    assert.equal((await publicar(curso, borrador)).status, 409);
+    await datos.exec("RESET ROLE");
+    assert.equal((await datos.query("SELECT publicada FROM tareas WHERE id = $1", [borrador])).rows[0].publicada, false);
+    await datos.exec("SET ROLE lms_aplicacion");
+  });
+
+  await t.test("Valida publicacion, identificadores y pertenencia al curso", async () => {
+    for (const contenido of [null, [], {}, { publicada: false }, { publicada: "true" }, { publicada: true, autor_id: usuarios.estudiantes.id }]) {
+      assert.equal((await publicar(curso, nuevaTarea, contenido)).status, 400);
+    }
+    assert.equal((await publicar("invalido")).status, 400);
+    assert.equal((await publicar(curso, "invalido")).status, 400);
+    assert.equal((await publicar(cursoVacio)).status, 404);
+    assert.equal((await publicar(cursoAjeno)).status, 404);
+    assert.equal((await publicar(curso, "00000000-0000-4000-8000-000000000099")).status, 404);
+  });
+
+  await t.test("Exige autenticacion y PUT para publicar", async () => {
+    const url = `${base}/api/tareas/cursos/${curso}/${nuevaTarea}/publicacion`;
+    assert.equal((await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: '{"publicada":true}' })).status, 401);
+    const respuesta = await fetch(url, { headers });
+    assert.equal(respuesta.status, 405);
+    assert.equal(respuesta.headers.get("allow"), "PUT");
+  });
+
   await t.test("Rechaza cursos ajenos y accesos sin inscripcion o sin el rol requerido", async () => {
     assert.equal((await consultar(cursoAjeno)).status, 404);
     identidad = usuarios.estudiantes.cognito_sub;
@@ -134,12 +183,14 @@ test("La consulta de tareas respeta instituciones, inscripciones y borradores", 
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
     assert.equal((await crear()).status, 404);
+    assert.equal((await publicar()).status, 404);
     identidad = usuarios.docentes.cognito_sub;
     await datos.exec("RESET ROLE");
     await datos.query("DELETE FROM cursos_participantes WHERE usuario_id = $1", [usuarios.docentes.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
     assert.equal((await crear()).status, 404);
+    assert.equal((await publicar()).status, 404);
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
 
@@ -157,12 +208,15 @@ test("La consulta de tareas respeta instituciones, inscripciones y borradores", 
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
     assert.equal((await crear()).status, 404);
+    assert.equal((await publicar()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
     assert.equal((await crear()).status, 403);
+    assert.equal((await publicar()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
     assert.equal((await crear()).status, 403);
+    assert.equal((await publicar()).status, 403);
   });
 
   await t.test("Oculta los errores internos", async () => {

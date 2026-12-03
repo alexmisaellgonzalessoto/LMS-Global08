@@ -87,4 +87,45 @@ async function crearTarea(pool, institucionId, cognitoSub, cursoId, contenido) {
   });
 }
 
-module.exports = { listarTareas, crearTarea };
+async function publicarTarea(pool, institucionId, cognitoSub, cursoId, tareaId, contenido) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (typeof cursoId !== "string" || !uuid.test(cursoId) || typeof tareaId !== "string" || !uuid.test(tareaId) ||
+      !contenido || typeof contenido !== "object" || Array.isArray(contenido) || Object.keys(contenido).length !== 1 ||
+      !Object.hasOwn(contenido, "publicada") || contenido.publicada !== true) {
+    throw Object.assign(new Error("Los datos de publicacion no son validos."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const actor = await cliente.query(`
+      SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
+      WHERE u.cognito_sub = $1 AND u.institucion_id = $2 AND u.activo AND i.activa FOR UPDATE OF u
+    `, [cognitoSub, institucionId]);
+    const usuarioId = actor.rows[0]?.id;
+    const roles = usuarioId ? (await cliente.query("SELECT rol FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionId, usuarioId])).rows.map(fila => fila.rol) : [];
+    const gestiona = roles.some(rol => ["administradores", "responsables_institucion"].includes(rol));
+    if (!gestiona && !roles.includes("docentes")) {
+      throw Object.assign(new Error("No tiene permiso para publicar tareas."), { estado: 403 });
+    }
+    const curso = await cliente.query(`
+      SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
+        AND ($3::boolean OR EXISTS (
+          SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
+            AND p.curso_id = c.id AND p.usuario_id = $4 AND p.rol = 'docentes'
+        )) FOR UPDATE OF c
+    `, [institucionId, cursoId, gestiona, usuarioId]);
+    if (!curso.rows.length) return null;
+    const tarea = await cliente.query("SELECT id FROM tareas WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 FOR UPDATE", [institucionId, cursoId, tareaId]);
+    if (!tarea.rows.length) return null;
+    const resultado = await cliente.query(`
+      UPDATE tareas SET publicada = true
+      WHERE institucion_id = $1 AND curso_id = $2 AND id = $3
+        AND (publicada OR fecha_limite > clock_timestamp())
+      RETURNING id, curso_id, titulo, fecha_limite, publicada
+    `, [institucionId, cursoId, tareaId]);
+    if (!resultado.rows.length) {
+      throw Object.assign(new Error("La fecha limite de la tarea ya vencio."), { estado: 409 });
+    }
+    return resultado.rows[0];
+  });
+}
+
+module.exports = { listarTareas, crearTarea, publicarTarea };
