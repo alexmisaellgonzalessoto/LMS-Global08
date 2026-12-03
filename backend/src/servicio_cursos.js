@@ -2,7 +2,7 @@ const { crearPool } = require("./base_datos");
 const { crearResolverInstitucion } = require("./institucion_cognito");
 const { listarCursos, crearCurso } = require("./cursos");
 const { inscribirParticipante, retirarParticipante } = require("./inscripciones");
-const { listarClases, crearClase } = require("./clases");
+const { listarClases, crearClase, actualizarClase } = require("./clases");
 
 function crearServicioCursos({ resolverInstitucion = crearResolverInstitucion(), abrirPool = crearPool } = {}) {
   let pool;
@@ -39,6 +39,11 @@ function crearServicioCursos({ resolverInstitucion = crearResolverInstitucion(),
       const institucionId = await resolverInstitucion(token, usuarioId);
       pool ||= abrirPool();
       return crearClase(pool, institucionId, usuarioId, cursoId, contenido);
+    },
+    async actualizarClase(token, usuarioId, cursoId, claseId, contenido) {
+      const institucionId = await resolverInstitucion(token, usuarioId);
+      pool ||= abrirPool();
+      return actualizarClase(pool, institucionId, usuarioId, cursoId, claseId, contenido);
     }
   };
 }

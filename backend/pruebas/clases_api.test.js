@@ -49,6 +49,10 @@ test("Las clases se consultan con permisos y paginacion cronologica por curso", 
   const crear = (id = curso, contenido = horario) => fetch(`${base}/api/academico/cursos/${id}/clases`, {
     method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido)
   });
+  let claseEditable;
+  const editar = (idCurso = curso, idClase = claseEditable, contenido = horario) => fetch(`${base}/api/academico/cursos/${idCurso}/clases/${idClase}`, {
+    method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido)
+  });
 
   await t.test("Pagina cronologicamente sin repetir clases con el mismo horario", async () => {
     const respuesta = await consultar(curso, `?institucion=${institucionB}`);
@@ -68,6 +72,7 @@ test("Las clases se consultan con permisos y paginacion cronologica por curso", 
       const respuesta = await crear();
       assert.equal(respuesta.status, 201);
       const { clase } = await respuesta.json();
+      claseEditable = clase.id;
       assert.equal(clase.curso_id, curso);
       assert.equal(clase.titulo, "Nueva clase");
       assert.equal(clase.descripcion, "Tema inicial");
@@ -80,6 +85,49 @@ test("Las clases se consultan con permisos y paginacion cronologica por curso", 
     assert.equal((await crear()).status, 403);
     identidad = usuarios.responsables_institucion.cognito_sub;
     assert.equal((await crear(cursoAjeno)).status, 404);
+  });
+
+  await t.test("Edita titulo, descripcion y horario conservando la clase y su curso", async () => {
+    for (const rol of ["responsables_institucion", "docentes"]) {
+      identidad = usuarios[rol].cognito_sub;
+      const respuesta = await editar(curso, claseEditable, { ...horario, titulo: " Clase reprogramada ", inicio: "2026-12-22T12:00:00-05:00", fin: "2026-12-22T13:00:00-05:00" });
+      assert.equal(respuesta.status, 200);
+      const { clase } = await respuesta.json();
+      assert.equal(clase.id, claseEditable);
+      assert.equal(clase.curso_id, curso);
+      assert.equal(clase.titulo, "Clase reprogramada");
+      assert.equal(clase.inicio, "2026-12-22T17:00:00.000Z");
+      assert.equal(clase.fin, "2026-12-22T18:00:00.000Z");
+    }
+    identidad = usuarios.responsables_institucion.cognito_sub;
+  });
+
+  await t.test("No edita clases de otros cursos o instituciones ni acepta identificadores invalidos", async () => {
+    assert.equal((await editar(curso, claseAjena)).status, 404);
+    assert.equal((await editar(cursoAjeno, claseAjena)).status, 404);
+    assert.equal((await editar(otroCurso, claseEditable)).status, 404);
+    assert.equal((await editar(curso, "00000000-0000-4000-8000-000000000099")).status, 404);
+    assert.equal((await editar("invalido", claseEditable)).status, 400);
+    assert.equal((await editar(curso, "invalido")).status, 400);
+    identidad = usuarios.estudiantes.cognito_sub;
+    assert.equal((await editar()).status, 403);
+    identidad = usuarios.responsables_institucion.cognito_sub;
+  });
+
+  await t.test("Una edicion invalida conserva los datos guardados y exige el metodo autorizado", async () => {
+    for (const contenido of [{ ...horario, fin: horario.inicio }, { ...horario, inicio: "2026-02-30T10:00:00Z" },
+      { ...horario, curso_id: otroCurso }, { ...horario, institucion_id: institucionB }, { ...horario, titulo: " " }]) {
+      assert.equal((await editar(curso, claseEditable, contenido)).status, 400);
+    }
+    await datos.exec("RESET ROLE");
+    const guardada = (await datos.query("SELECT titulo, curso_id FROM clases WHERE id = $1", [claseEditable])).rows[0];
+    assert.deepEqual(guardada, { titulo: "Clase reprogramada", curso_id: curso });
+    await datos.exec("SET ROLE lms_aplicacion");
+    const url = `${base}/api/academico/cursos/${curso}/clases/${claseEditable}`;
+    assert.equal((await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(horario) })).status, 401);
+    const metodo = await fetch(url, { headers });
+    assert.equal(metodo.status, 405);
+    assert.equal(metodo.headers.get("allow"), "PUT");
   });
 
   await t.test("Valida contenido, fechas reales, zona horaria y orden del horario", async () => {
@@ -112,12 +160,14 @@ test("Las clases se consultan con permisos y paginacion cronologica por curso", 
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
     assert.equal((await crear()).status, 404);
+    assert.equal((await editar()).status, 404);
     identidad = usuarios.docentes.cognito_sub;
     await datos.exec("RESET ROLE");
     await datos.query("DELETE FROM cursos_participantes WHERE usuario_id = $1", [usuarios.docentes.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
     assert.equal((await crear()).status, 404);
+    assert.equal((await editar()).status, 404);
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
 
@@ -141,12 +191,15 @@ test("Las clases se consultan con permisos y paginacion cronologica por curso", 
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
     assert.equal((await crear()).status, 404);
+    assert.equal((await editar()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
     assert.equal((await crear()).status, 403);
+    assert.equal((await editar()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
     assert.equal((await crear()).status, 403);
+    assert.equal((await editar()).status, 403);
   });
 
   await t.test("Los errores internos no aparecen en la respuesta", async () => {

@@ -48,6 +48,17 @@ async function listarClases(pool, institucionId, cognitoSub, cursoId, despues = 
 }
 
 async function crearClase(pool, institucionId, cognitoSub, cursoId, contenido) {
+  return guardarClase(pool, institucionId, cognitoSub, cursoId, contenido, null);
+}
+
+async function actualizarClase(pool, institucionId, cognitoSub, cursoId, claseId, contenido) {
+  if (typeof claseId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(claseId)) {
+    throw Object.assign(new Error("El identificador de la clase no es valido."), { estado: 400 });
+  }
+  return guardarClase(pool, institucionId, cognitoSub, cursoId, contenido, claseId);
+}
+
+async function guardarClase(pool, institucionId, cognitoSub, cursoId, contenido, claseId) {
   const inicio = interpretarHorario(contenido?.inicio);
   const fin = interpretarHorario(contenido?.fin);
   if (typeof cursoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cursoId) ||
@@ -67,7 +78,7 @@ async function crearClase(pool, institucionId, cognitoSub, cursoId, contenido) {
     const roles = usuarioId ? (await cliente.query("SELECT rol FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionId, usuarioId])).rows.map(fila => fila.rol) : [];
     const gestiona = roles.some(rol => ["administradores", "responsables_institucion"].includes(rol));
     if (!gestiona && !roles.includes("docentes")) {
-      throw Object.assign(new Error("No tiene permiso para crear clases."), { estado: 403 });
+      throw Object.assign(new Error("No tiene permiso para gestionar clases."), { estado: 403 });
     }
     const curso = await cliente.query(`
       SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
@@ -77,6 +88,14 @@ async function crearClase(pool, institucionId, cognitoSub, cursoId, contenido) {
         )) FOR UPDATE OF c
     `, [institucionId, cursoId, gestiona, usuarioId]);
     if (!curso.rows.length) return null;
+    if (claseId) {
+      const resultado = await cliente.query(`
+        UPDATE clases SET titulo = $1, descripcion = $2, inicio = $3, fin = $4
+        WHERE institucion_id = $5 AND curso_id = $6 AND id = $7
+        RETURNING id, curso_id, titulo, descripcion, inicio, fin
+      `, [contenido.titulo.trim(), contenido.descripcion?.trim() || "", inicio.toISOString(), fin.toISOString(), institucionId, cursoId, claseId]);
+      return resultado.rows[0] || null;
+    }
     const resultado = await cliente.query(`
       INSERT INTO clases (institucion_id, curso_id, titulo, descripcion, inicio, fin)
       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, curso_id, titulo, descripcion, inicio, fin
@@ -85,4 +104,4 @@ async function crearClase(pool, institucionId, cognitoSub, cursoId, contenido) {
   });
 }
 
-module.exports = { listarClases, crearClase };
+module.exports = { listarClases, crearClase, actualizarClase };

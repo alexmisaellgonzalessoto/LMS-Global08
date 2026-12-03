@@ -3,8 +3,9 @@ const { leerJson } = require("./lectura_json");
 async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
   const inscripcion = /^\/api\/academico\/cursos\/([^/]+)\/participantes\/([^/]+)$/.exec(ruta);
   const clases = /^\/api\/academico\/cursos\/([^/]+)\/clases$/.exec(ruta);
-  if (!inscripcion && !clases && ruta !== "/api/academico/cursos") return false;
-  const permitidos = inscripcion ? ["PUT", "DELETE"] : ["GET", "POST"];
+  const editarClase = /^\/api\/academico\/cursos\/([^/]+)\/clases\/([^/]+)$/.exec(ruta);
+  if (!inscripcion && !clases && !editarClase && ruta !== "/api/academico/cursos") return false;
+  const permitidos = inscripcion ? ["PUT", "DELETE"] : editarClase ? ["PUT"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -12,6 +13,13 @@ async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (editarClase) {
+      const contenido = await leerJson(solicitud);
+      const clase = await servicio.actualizarClase(solicitud.tokenAcceso, solicitud.usuario.id, editarClase[1], editarClase[2], contenido);
+      respuesta.writeHead(clase ? 200 : 404);
+      respuesta.end(JSON.stringify(clase ? { clase } : { mensaje: "Clase o curso no encontrado." }));
+      return true;
+    }
     if (clases) {
       if (solicitud.method === "POST") {
         const contenido = await leerJson(solicitud);
