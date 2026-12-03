@@ -2,14 +2,23 @@ const { leerJson } = require("./lectura_json");
 
 async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
   const curso = /^\/api\/archivos\/cursos\/([^/]+)$/.exec(ruta);
-  if (!curso) return false;
-  if (!["GET", "POST"].includes(solicitud.method)) {
-    respuesta.setHeader("Allow", "GET, POST");
+  const carga = /^\/api\/archivos\/cursos\/([^/]+)\/([^/]+)\/carga$/.exec(ruta);
+  if (!curso && !carga) return false;
+  const permitidos = carga ? ["POST"] : ["GET", "POST"];
+  if (!permitidos.includes(solicitud.method)) {
+    respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
     respuesta.end(JSON.stringify({ mensaje: "Metodo no permitido." }));
     return true;
   }
   try {
+    if (carga) {
+      const contenido = await leerJson(solicitud);
+      const datos = await servicio.prepararCarga(solicitud.tokenAcceso, solicitud.usuario.id, carga[1], carga[2], contenido);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { carga: datos } : { mensaje: "Archivo o curso no encontrado." }));
+      return true;
+    }
     if (solicitud.method === "POST") {
       const contenido = await leerJson(solicitud);
       const datos = await servicio.registrar(solicitud.tokenAcceso, solicitud.usuario.id, curso[1], contenido);
@@ -22,11 +31,12 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
     respuesta.writeHead(datos ? 200 : 404);
     respuesta.end(JSON.stringify(datos || { mensaje: "Curso no encontrado." }));
   } catch (error) {
-    const estado = [400, 401, 403, 413, 415].includes(error.estado) ? error.estado : 503;
+    const estado = [400, 401, 403, 409, 413, 415].includes(error.estado) ? error.estado : 503;
     if (estado === 401) respuesta.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio de archivos no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
+      : estado === 409 ? "El archivo ya esta disponible y no admite otra carga."
       : estado === 413 ? "El contenido supera el limite de 4096 bytes."
       : estado === 415 ? "Se requiere contenido JSON." : "No se pudo autorizar el acceso a los archivos." }));
   }

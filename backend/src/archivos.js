@@ -76,4 +76,36 @@ async function registrarArchivo(pool, institucionId, cognitoSub, cursoId, conten
   });
 }
 
-module.exports = { listarArchivos, registrarArchivo };
+async function obtenerArchivoParaCarga(pool, institucionId, cognitoSub, cursoId, archivoId, contenido) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if ([cursoId, archivoId].some(id => typeof id !== "string" || !uuid.test(id)) ||
+      !contenido || typeof contenido !== "object" || Array.isArray(contenido) || Object.keys(contenido).length) {
+    throw Object.assign(new Error("La solicitud de carga no es valida."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const actor = await cliente.query(`
+      SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
+      WHERE u.institucion_id = $1 AND u.cognito_sub = $2 AND u.activo AND i.activa FOR SHARE OF u
+    `, [institucionId, cognitoSub]);
+    const usuarioId = actor.rows[0]?.id;
+    const roles = usuarioId ? (await cliente.query("SELECT rol FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionId, usuarioId])).rows.map(fila => fila.rol) : [];
+    const gestiona = roles.some(rol => ["administradores", "responsables_institucion"].includes(rol));
+    if (!gestiona && !roles.includes("docentes")) throw Object.assign(new Error("No tiene permiso para cargar materiales."), { estado: 403 });
+    const curso = await cliente.query(`
+      SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
+        AND ($3::boolean OR EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
+          AND p.curso_id = c.id AND p.usuario_id = $4 AND p.rol = 'docentes')) FOR SHARE OF c
+    `, [institucionId, cursoId, gestiona, usuarioId]);
+    if (!curso.rows.length) return null;
+    const consulta = await cliente.query(`
+      SELECT id, clave_objeto, tipo_contenido, tamano_bytes::text AS tamano_bytes, estado FROM archivos_curso
+      WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 AND (autor_id = $4 OR $5::boolean) FOR SHARE
+    `, [institucionId, cursoId, archivoId, usuarioId, gestiona]);
+    const archivo = consulta.rows[0];
+    if (!archivo) return null;
+    if (archivo.estado !== "pendiente") throw Object.assign(new Error("El archivo ya esta disponible y no admite otra carga."), { estado: 409 });
+    return archivo;
+  });
+}
+
+module.exports = { listarArchivos, registrarArchivo, obtenerArchivoParaCarga };

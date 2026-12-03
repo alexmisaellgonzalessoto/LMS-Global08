@@ -32,7 +32,10 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
   await datos.exec("SET ROLE lms_aplicacion");
   let identidad = usuarios.estudiantes.cognito_sub;
   let fallo = false;
+  let falloFirma = false;
+  const firmadas = [];
   const archivos = crearServicioArchivos({
+    cargas: { firmar: async archivo => { firmadas.push(archivo); if (falloFirma) throw new Error("detalle privado de firma"); return { url: "https://cargas.invalid/subida-temporal", metodo: "PUT", vence_en_segundos: 300 }; } },
     resolverInstitucion: async () => { if (fallo) throw new Error("detalle privado"); return institucionA; },
     abrirPool: () => ({ connect: async () => ({ query: (sql, parametros) => datos.query(sql, parametros), release: () => {} }), end: async () => {} })
   });
@@ -43,6 +46,7 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
   const headers = { Authorization: "Bearer prueba", "X-Institucion-Id": institucionB };
   const contenidoArchivo = { nombre_original: " Guia.pdf ", tipo_contenido: "application/pdf", tamano_bytes: 2048 };
   const registrar = (contenido = contenidoArchivo, id = curso) => fetch(`${base}/api/archivos/cursos/${id}`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
+  const prepararCarga = (idArchivo = pendiente, contenido = {}, idCurso = curso) => fetch(`${base}/api/archivos/cursos/${idCurso}/${idArchivo}/carga`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
   const consultar = (id = curso, sufijo = "") => fetch(`${base}/api/archivos/cursos/${id}${sufijo}`, { headers });
 
   await t.test("El estudiante pagina solo materiales disponibles sin exponer claves de S3", async () => {
@@ -101,6 +105,7 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     const b = await (await consultar(curso, `?despues=${a.siguiente}`)).json();
     assert.equal(a.archivos.length + b.archivos.length, 55);
     assert.equal((await registrar()).status, 403);
+    assert.equal((await prepararCarga()).status, 403);
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
 
@@ -118,6 +123,53 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     assert.equal((await registrar({ ...contenidoArchivo, nombre_original: "x".repeat(5000) })).status, 413);
   });
 
+  await t.test("Prepara la carga pendiente con metadatos de la base y permiso sobre el curso", async () => {
+    for (const rol of ["docentes", "responsables_institucion"]) {
+      identidad = usuarios[rol].cognito_sub;
+      const respuesta = await prepararCarga();
+      assert.equal(respuesta.status, 200);
+      assert.equal((await respuesta.json()).carga.vence_en_segundos, 300);
+      const archivo = firmadas[firmadas.length - 1];
+      assert.equal(archivo.id, pendiente);
+      assert.equal(archivo.clave_objeto, `instituciones/${institucionA}/cursos/${curso}/archivos/${pendiente}`);
+      assert.equal(archivo.tipo_contenido, "application/pdf");
+      assert.equal(archivo.tamano_bytes, "2048");
+      assert.equal(archivo.estado, "pendiente");
+    }
+    const cantidad = firmadas.length;
+    assert.equal((await prepararCarga(esperados[0])).status, 409);
+    assert.equal((await prepararCarga(pendiente, {}, cursoAjeno)).status, 404);
+    assert.equal((await prepararCarga("invalido")).status, 400);
+    for (const contenido of [null, [], { clave_objeto: "otra/clave" }, { tamano_bytes: 1 }, { bucket: "otro" }]) assert.equal((await prepararCarga(pendiente, contenido)).status, 400);
+    identidad = usuarios.estudiantes.cognito_sub;
+    assert.equal((await prepararCarga()).status, 403);
+    await datos.exec("RESET ROLE");
+    const otro = (await datos.query("INSERT INTO usuarios (institucion_id, cognito_sub, correo, nombre) VALUES ($1, gen_random_uuid(), 'otro@a.invalid', 'Otro docente') RETURNING id, cognito_sub", [institucionA])).rows[0];
+    await datos.query("INSERT INTO usuarios_roles VALUES ($1, $2, 'docentes')", [institucionA, otro.id]);
+    await datos.query("INSERT INTO cursos_participantes (institucion_id, curso_id, usuario_id, rol) VALUES ($1, $2, $3, 'docentes')", [institucionA, curso, otro.id]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    identidad = otro.cognito_sub;
+    assert.equal((await prepararCarga()).status, 404);
+    assert.equal(firmadas.length, cantidad);
+    identidad = usuarios.responsables_institucion.cognito_sub;
+    const url = `${base}/api/archivos/cursos/${curso}/${pendiente}/carga`;
+    assert.equal((await fetch(url, { method: "POST" })).status, 401);
+    const metodo = await fetch(url, { headers });
+    assert.equal(metodo.status, 405);
+    assert.equal(metodo.headers.get("allow"), "POST");
+  });
+
+  await t.test("Un fallo al firmar no publica el archivo ni revela detalles privados", async () => {
+    falloFirma = true;
+    const respuesta = await prepararCarga();
+    assert.equal(respuesta.status, 503);
+    assert.ok(!(await respuesta.text()).includes("detalle privado"));
+    falloFirma = false;
+    await datos.exec("RESET ROLE");
+    assert.deepEqual((await datos.query("SELECT estado, disponible_en FROM archivos_curso WHERE id = $1", [pendiente])).rows, [{ estado: "pendiente", disponible_en: null }]);
+    await datos.exec("SET ROLE lms_aplicacion");
+  });
+
   await t.test("Exige inscripcion y el rol vigente aunque el token afirme administrar", async () => {
     identidad = usuarios.estudiantes.cognito_sub;
     assert.equal((await consultar(cursoVacio)).status, 404);
@@ -126,12 +178,14 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
     assert.equal((await registrar()).status, 404);
+    assert.equal((await prepararCarga()).status, 404);
     identidad = usuarios.docentes.cognito_sub;
     await datos.exec("RESET ROLE");
     await datos.query("DELETE FROM cursos_participantes WHERE usuario_id = $1", [usuarios.docentes.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
     assert.equal((await registrar()).status, 404);
+    assert.equal((await prepararCarga()).status, 404);
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
 
@@ -150,12 +204,15 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
     assert.equal((await registrar()).status, 404);
+    assert.equal((await prepararCarga()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
     assert.equal((await registrar()).status, 403);
+    assert.equal((await prepararCarga()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
     assert.equal((await registrar()).status, 403);
+    assert.equal((await prepararCarga()).status, 403);
   });
 
   await t.test("Oculta los detalles de errores internos", async () => {
