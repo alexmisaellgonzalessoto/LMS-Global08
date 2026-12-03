@@ -3,14 +3,20 @@ const { leerJson } = require("./lectura_json");
 async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
   const inscripcion = /^\/api\/academico\/cursos\/([^/]+)\/participantes\/([^/]+)$/.exec(ruta);
   if (!inscripcion && ruta !== "/api/academico/cursos") return false;
-  if (inscripcion ? solicitud.method !== "PUT" : !["GET", "POST"].includes(solicitud.method)) {
-    respuesta.setHeader("Allow", inscripcion ? "PUT" : "GET, POST");
+  if (inscripcion ? !["PUT", "DELETE"].includes(solicitud.method) : !["GET", "POST"].includes(solicitud.method)) {
+    respuesta.setHeader("Allow", inscripcion ? "PUT, DELETE" : "GET, POST");
     respuesta.writeHead(405);
     respuesta.end(JSON.stringify({ mensaje: "Metodo no permitido." }));
     return true;
   }
   try {
     if (inscripcion) {
+      if (solicitud.method === "DELETE") {
+        const participante = await servicio.retirar(solicitud.tokenAcceso, solicitud.usuario.id, inscripcion[1], inscripcion[2]);
+        respuesta.writeHead(participante ? 204 : 404);
+        respuesta.end(participante ? undefined : JSON.stringify({ mensaje: "Curso o usuario no encontrado." }));
+        return true;
+      }
       const contenido = await leerJson(solicitud);
       const participante = await servicio.inscribir(solicitud.tokenAcceso, solicitud.usuario.id, inscripcion[1], inscripcion[2], contenido);
       respuesta.writeHead(participante ? 200 : 404);

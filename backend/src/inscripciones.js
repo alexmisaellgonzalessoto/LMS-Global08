@@ -1,10 +1,18 @@
 const { conInstitucion } = require("./transacciones");
 
 async function inscribirParticipante(pool, institucionId, cognitoSub, cursoId, usuarioId, contenido) {
+  return gestionarParticipante(pool, institucionId, cognitoSub, cursoId, usuarioId, contenido, false);
+}
+
+async function retirarParticipante(pool, institucionId, cognitoSub, cursoId, usuarioId) {
+  return gestionarParticipante(pool, institucionId, cognitoSub, cursoId, usuarioId, null, true);
+}
+
+async function gestionarParticipante(pool, institucionId, cognitoSub, cursoId, usuarioId, contenido, retirar) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (typeof cursoId !== "string" || !uuid.test(cursoId) || typeof usuarioId !== "string" || !uuid.test(usuarioId) ||
-      !contenido || typeof contenido !== "object" || Array.isArray(contenido) || Object.keys(contenido).length !== 1 ||
-      !Object.hasOwn(contenido, "rol") || !["docentes", "estudiantes"].includes(contenido.rol)) {
+      (!retirar && (!contenido || typeof contenido !== "object" || Array.isArray(contenido) || Object.keys(contenido).length !== 1 ||
+      !Object.hasOwn(contenido, "rol") || !["docentes", "estudiantes"].includes(contenido.rol)))) {
     throw Object.assign(new Error("La inscripcion no es valida."), { estado: 400 });
   }
   return conInstitucion(pool, institucionId, async cliente => {
@@ -23,6 +31,10 @@ async function inscribirParticipante(pool, institucionId, cognitoSub, cursoId, u
     const usuario = await cliente.query("SELECT id, activo FROM usuarios WHERE institucion_id = $1 AND id = $2 FOR UPDATE", [institucionId, usuarioId]);
     const curso = await cliente.query("SELECT id, activo FROM cursos WHERE institucion_id = $1 AND id = $2 FOR UPDATE", [institucionId, cursoId]);
     if (!usuario.rows.length || !curso.rows.length) return null;
+    if (retirar) {
+      await cliente.query("DELETE FROM cursos_participantes WHERE institucion_id = $1 AND curso_id = $2 AND usuario_id = $3", [institucionId, cursoId, usuarioId]);
+      return { curso_id: curso.rows[0].id, usuario_id: usuario.rows[0].id };
+    }
     const rol = await cliente.query("SELECT 1 FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2 AND rol = $3", [institucionId, usuarioId, contenido.rol]);
     if (!usuario.rows[0].activo || !curso.rows[0].activo || !rol.rows.length) {
       throw Object.assign(new Error("El usuario o curso no esta activo o falta el rol requerido."), { estado: 409 });
@@ -36,4 +48,4 @@ async function inscribirParticipante(pool, institucionId, cognitoSub, cursoId, u
   });
 }
 
-module.exports = { inscribirParticipante };
+module.exports = { inscribirParticipante, retirarParticipante };
