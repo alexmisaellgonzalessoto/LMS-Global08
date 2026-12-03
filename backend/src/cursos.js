@@ -32,4 +32,41 @@ async function listarCursos(pool, institucionId, cognitoSub, despues = null) {
   });
 }
 
-module.exports = { listarCursos };
+async function crearCurso(pool, institucionId, cognitoSub, contenido) {
+  if (!contenido || typeof contenido !== "object" || Array.isArray(contenido) ||
+      Object.keys(contenido).some(campo => !["codigo", "nombre", "descripcion"].includes(campo)) ||
+      typeof contenido.codigo !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(contenido.codigo.trim()) ||
+      typeof contenido.nombre !== "string" || !contenido.nombre.trim() || contenido.nombre.trim().length > 200 ||
+      (Object.hasOwn(contenido, "descripcion") && (typeof contenido.descripcion !== "string" || contenido.descripcion.length > 4000))) {
+    throw Object.assign(new Error("Los datos del curso no son validos."), { estado: 400 });
+  }
+  try {
+    return await conInstitucion(pool, institucionId, async cliente => {
+      const actor = await cliente.query(`
+        SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
+        WHERE u.cognito_sub = $1 AND u.institucion_id = $2 AND u.activo AND i.activa
+        FOR UPDATE OF u
+      `, [cognitoSub, institucionId]);
+      const actorId = actor.rows[0]?.id;
+      const permiso = actorId && await cliente.query(`
+        SELECT 1 FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2
+          AND rol IN ('administradores', 'responsables_institucion') LIMIT 1
+      `, [institucionId, actorId]);
+      if (!permiso?.rows.length) {
+        throw Object.assign(new Error("No tiene permiso para crear cursos."), { estado: 403 });
+      }
+      const resultado = await cliente.query(`
+        INSERT INTO cursos (institucion_id, codigo, nombre, descripcion) VALUES ($1, $2, $3, $4)
+        RETURNING id, codigo, nombre, descripcion, activo
+      `, [institucionId, contenido.codigo.trim().toUpperCase(), contenido.nombre.trim(), contenido.descripcion?.trim() || ""]);
+      return resultado.rows[0];
+    });
+  } catch (error) {
+    if (error.code === "23505") {
+      throw Object.assign(new Error("Ya existe un curso con ese codigo en la institucion."), { estado: 409 });
+    }
+    throw error;
+  }
+}
+
+module.exports = { listarCursos, crearCurso };

@@ -90,9 +90,9 @@ test("La API de cursos respeta institucion, inscripciones, roles y paginacion", 
   await t.test("Valida cursores, autenticacion y metodos HTTP", async () => {
     assert.equal((await consultar("?despues=invalido")).status, 400);
     assert.equal((await fetch(`${base}/api/academico/cursos`)).status, 401);
-    const respuesta = await fetch(`${base}/api/academico/cursos`, { method: "POST", headers });
+    const respuesta = await fetch(`${base}/api/academico/cursos`, { method: "PUT", headers });
     assert.equal(respuesta.status, 405);
-    assert.equal(respuesta.headers.get("allow"), "GET");
+    assert.equal(respuesta.headers.get("allow"), "GET, POST");
   });
 
   await t.test("Oculta errores internos cuando falla la consulta de la institucion", async () => {
