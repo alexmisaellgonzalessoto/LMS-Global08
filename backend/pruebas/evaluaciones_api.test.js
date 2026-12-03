@@ -38,10 +38,12 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
   let identidad = usuarios.estudiantes.cognito_sub;
   let fallo = false;
   let fallarOpciones = false;
+  let fallarEliminacion = false;
   let opcionesInsertadas = 0;
   const evaluaciones = crearServicioEvaluaciones({
     resolverInstitucion: async () => { if (fallo) throw new Error("detalle privado"); return institucionA; },
     abrirPool: () => ({ connect: async () => ({ query: (sql, parametros) => {
+      if (fallarEliminacion && sql.startsWith("DELETE FROM preguntas_evaluacion")) throw new Error("detalle privado de eliminacion");
       if (fallarOpciones && sql.startsWith("INSERT INTO opciones_pregunta") && ++opcionesInsertadas === 2) throw new Error("detalle privado de opciones");
       return datos.query(sql, parametros);
     }, release: () => {} }), end: async () => {} })
@@ -65,6 +67,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido)
   });
   const editar = (contenido = contenidoPregunta, idPregunta = preguntaEditable, idEvaluacion = evaluacionNueva, idCurso = curso) => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${idEvaluacion}/preguntas/${idPregunta}`, { method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
+  const eliminar = (idPregunta = preguntaEditable, idEvaluacion = evaluacionNueva, idCurso = curso) => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${idEvaluacion}/preguntas/${idPregunta}`, { method: "DELETE", headers });
   const publicar = (contenido = { publicada: true }, idCurso = curso, idEvaluacion = evaluacionNueva) => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${idEvaluacion}/publicacion`, {
     method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido)
   });
@@ -241,6 +244,43 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await editar(contenidoPregunta)).status, 200);
   });
 
+  await t.test("Elimina preguntas del borrador con sus opciones y revierte un fallo intermedio", async () => {
+    for (const rol of ["docentes", "responsables_institucion"]) {
+      identidad = usuarios[rol].cognito_sub;
+      const creada = (await (await agregar({ ...contenidoPregunta, orden: 3 })).json()).pregunta;
+      const antes = await (await listarPreguntas(evaluacionNueva)).json();
+      fallarEliminacion = true;
+      const fallo = await eliminar(creada.id);
+      assert.equal(fallo.status, 503);
+      assert.ok(!(await fallo.text()).includes("detalle privado"));
+      fallarEliminacion = false;
+      assert.deepEqual(await (await listarPreguntas(evaluacionNueva)).json(), antes);
+      const respuesta = await eliminar(creada.id);
+      assert.equal(respuesta.status, 200);
+      assert.deepEqual(await respuesta.json(), { pregunta: { id: creada.id } });
+      assert.equal((await eliminar(creada.id)).status, 404);
+      assert.equal((await (await listarPreguntas(evaluacionNueva)).json()).preguntas.length, 2);
+      await datos.exec("RESET ROLE");
+      assert.equal((await datos.query("SELECT id FROM opciones_pregunta WHERE pregunta_id = $1", [creada.id])).rows.length, 0);
+      await datos.exec("SET ROLE lms_aplicacion");
+    }
+  });
+
+  await t.test("La eliminacion rechaza identificadores ajenos y usuarios sin permiso", async () => {
+    assert.equal((await eliminar("invalido")).status, 400);
+    assert.equal((await eliminar(preguntaEditable, "invalido")).status, 400);
+    assert.equal((await eliminar(preguntaEditable, evaluacionNueva, "invalido")).status, 400);
+    assert.equal((await eliminar(pregunta)).status, 404);
+    assert.equal((await eliminar(preguntaEditable, evaluacionNueva, cursoAjeno)).status, 404);
+    identidad = usuarios.estudiantes.cognito_sub;
+    assert.equal((await eliminar()).status, 403);
+    identidad = usuarios.docentes.cognito_sub;
+    assert.equal((await eliminar(preguntaEditable, evaluacionNueva, cursoVacio)).status, 404);
+    const url = `${base}/api/evaluaciones/cursos/${curso}/${evaluacionNueva}/preguntas/${preguntaEditable}`;
+    assert.equal((await fetch(url, { method: "DELETE" })).status, 401);
+    identidad = usuarios.responsables_institucion.cognito_sub;
+  });
+
   await t.test("La edicion valida contenido, identidad y pertenencia de la pregunta", async () => {
     for (const contenido of [null, [], {}, { ...contenidoPregunta, puntaje: 0 }, { ...contenidoPregunta, institucion_id: institucionB }, { ...contenidoPregunta, opciones: [{ texto: "A", correcta: true }, { texto: "B", correcta: true }] }]) assert.equal((await editar(contenido)).status, 400);
     assert.equal((await editar(contenidoPregunta, "invalido")).status, 400);
@@ -254,7 +294,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await fetch(url, { method: "PUT" })).status, 401);
     const metodo = await fetch(url, { headers });
     assert.equal(metodo.status, 405);
-    assert.equal(metodo.headers.get("allow"), "PUT");
+    assert.equal(metodo.headers.get("allow"), "PUT, DELETE");
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
 
@@ -328,6 +368,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     identidad = usuarios.responsables_institucion.cognito_sub;
     assert.equal((await agregar({ ...contenidoPregunta, orden: 3 })).status, 409);
     assert.equal((await editar()).status, 409);
+    assert.equal((await eliminar()).status, 409);
   });
 
   await t.test("Valida publicacion, referencias y apertura futura", async () => {
@@ -359,6 +400,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await agregar(contenidoPregunta, curso, borrador)).status, 409);
     const antes = await (await listarPreguntas(borrador)).json();
     assert.equal((await editar(contenidoPregunta, antes.preguntas[0].id, borrador)).status, 409);
+    assert.equal((await eliminar(antes.preguntas[0].id, borrador)).status, 409);
     assert.deepEqual(await (await listarPreguntas(borrador)).json(), antes);
   });
 
@@ -373,6 +415,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await agregar()).status, 404);
     assert.equal((await listarPreguntas()).status, 404);
     assert.equal((await editar()).status, 404);
+    assert.equal((await eliminar()).status, 404);
     assert.equal((await publicar()).status, 404);
     identidad = usuarios.docentes.cognito_sub;
     await datos.exec("RESET ROLE");
@@ -383,6 +426,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await agregar()).status, 404);
     assert.equal((await listarPreguntas()).status, 404);
     assert.equal((await editar()).status, 404);
+    assert.equal((await eliminar()).status, 404);
     assert.equal((await publicar()).status, 404);
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
@@ -404,6 +448,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await agregar()).status, 404);
     assert.equal((await listarPreguntas()).status, 404);
     assert.equal((await editar()).status, 404);
+    assert.equal((await eliminar()).status, 404);
     assert.equal((await publicar()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
@@ -411,6 +456,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await agregar()).status, 403);
     assert.equal((await listarPreguntas()).status, 403);
     assert.equal((await editar()).status, 403);
+    assert.equal((await eliminar()).status, 403);
     assert.equal((await publicar()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
@@ -418,6 +464,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await agregar()).status, 403);
     assert.equal((await listarPreguntas()).status, 403);
     assert.equal((await editar()).status, 403);
+    assert.equal((await eliminar()).status, 403);
     assert.equal((await publicar()).status, 403);
   });
 

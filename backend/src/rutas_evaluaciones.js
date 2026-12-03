@@ -12,7 +12,7 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
   const resultadosCurso = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/resultados$/.exec(ruta);
   const edicionPregunta = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/preguntas\/([^/]+)$/.exec(ruta);
   if (!curso && !pregunta && !publicacion && !intento && !cuestionario && !respuestaIntento && !finalizacion && !resultado && !resultadosCurso && !edicionPregunta) return false;
-  const permitidos = edicionPregunta ? ["PUT"] : resultadosCurso ? ["GET"] : resultado ? ["GET"] : finalizacion ? ["PUT"] : respuestaIntento ? ["PUT"] : cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["GET", "POST"] : ["GET", "POST"];
+  const permitidos = edicionPregunta ? ["PUT", "DELETE"] : resultadosCurso ? ["GET"] : resultado ? ["GET"] : finalizacion ? ["PUT"] : respuestaIntento ? ["PUT"] : cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["GET", "POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -20,6 +20,13 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (edicionPregunta && solicitud.method === "DELETE") {
+      solicitud.resume();
+      const datos = await servicio.eliminarPregunta(solicitud.tokenAcceso, solicitud.usuario.id, edicionPregunta[1], edicionPregunta[2], edicionPregunta[3]);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { pregunta: datos } : { mensaje: "Pregunta, evaluacion o curso no encontrado." }));
+      return true;
+    }
     if (edicionPregunta) {
       const contenido = await leerJson(solicitud);
       const datos = await servicio.editarPregunta(solicitud.tokenAcceso, solicitud.usuario.id, edicionPregunta[1], edicionPregunta[2], edicionPregunta[3], contenido);
