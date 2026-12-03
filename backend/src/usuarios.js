@@ -1,3 +1,5 @@
+const { leerJson } = require("./lectura_json");
+
 async function atenderUsuarios(solicitud, respuesta, ruta, perfiles) {
   const listado = ruta === "/api/usuarios";
   const detalle = ruta !== "/api/usuarios/perfil" && /^\/api\/usuarios\/([^/]+)$/.exec(ruta);
@@ -5,14 +7,26 @@ async function atenderUsuarios(solicitud, respuesta, ruta, perfiles) {
     return false;
   }
 
-  if (solicitud.method !== "GET") {
-    respuesta.setHeader("Allow", "GET");
+  const editar = ruta === "/api/usuarios/perfil" && solicitud.method === "PATCH";
+  if (solicitud.method !== "GET" && !editar) {
+    respuesta.setHeader("Allow", ruta === "/api/usuarios/perfil" ? "GET, PATCH" : "GET");
     respuesta.writeHead(405);
     respuesta.end(JSON.stringify({ mensaje: "Metodo no permitido." }));
     return true;
   }
 
   try {
+    if (editar) {
+      const contenido = await leerJson(solicitud);
+      if (!contenido || typeof contenido !== "object" || Array.isArray(contenido) ||
+          Object.keys(contenido).length !== 1 || !Object.hasOwn(contenido, "nombre")) {
+        throw Object.assign(new Error("Solo se permite modificar el nombre."), { estado: 400 });
+      }
+      const usuario = await perfiles.actualizarNombre(solicitud.tokenAcceso, solicitud.usuario.id, contenido.nombre);
+      respuesta.writeHead(usuario ? 200 : 403);
+      respuesta.end(JSON.stringify(usuario ? { usuario } : { mensaje: "El usuario no tiene un perfil activo en su institucion." }));
+      return true;
+    }
     const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
     const datos = listado
       ? await perfiles.listar(solicitud.tokenAcceso, solicitud.usuario.id, cursor)
@@ -26,11 +40,13 @@ async function atenderUsuarios(solicitud, respuesta, ruta, perfiles) {
     respuesta.writeHead(200);
     respuesta.end(JSON.stringify(listado ? datos : { usuario: datos }));
   } catch (error) {
-    const estado = [400, 401, 403].includes(error.estado) ? error.estado : 503;
+    const estado = [400, 401, 403, 413, 415].includes(error.estado) ? error.estado : 503;
     if (estado === 401) respuesta.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503
       ? "El servicio de perfiles no esta disponible."
+      : estado === 413 ? "El contenido supera el limite de 4096 bytes."
+      : estado === 415 ? "Se requiere contenido JSON."
       : estado === 400 ? "Los parametros de la consulta no son validos."
       : "No se pudo autorizar el acceso al perfil." }));
   }

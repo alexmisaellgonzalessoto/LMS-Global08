@@ -105,13 +105,13 @@ test("El backend verifica los tokens antes de admitir solicitudes a la API", asy
     assert.deepEqual(await respuesta.json(), { usuario: { id: "usuario-pruebas", roles: [] } });
   });
 
-  await t.test("El perfil solo admite consultas GET", async () => {
+  await t.test("El perfil rechaza metodos diferentes de GET y PATCH", async () => {
     const respuesta = await fetch(`${base}/api/usuarios/perfil`, {
       method: "POST",
       headers: { Authorization: `Bearer ${crearToken()}` }
     });
     assert.equal(respuesta.status, 405);
-    assert.equal(respuesta.headers.get("allow"), "GET");
+    assert.equal(respuesta.headers.get("allow"), "GET, PATCH");
   });
 });
 

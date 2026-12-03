@@ -76,4 +76,20 @@ async function consultarUsuario(pool, institucionId, cognitoSub, usuarioId) {
   });
 }
 
-module.exports = { obtenerPerfil, listarUsuarios, consultarUsuario };
+async function actualizarNombre(pool, institucionId, cognitoSub, nombre) {
+  if (typeof nombre !== "string" || !nombre.trim() || nombre.trim().length > 200) {
+    throw Object.assign(new Error("El nombre debe tener entre 1 y 200 caracteres."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const resultado = await cliente.query(`
+      UPDATE usuarios u SET nombre = $1
+      FROM instituciones i
+      WHERE u.institucion_id = i.id AND u.institucion_id = $2
+        AND u.cognito_sub = $3 AND u.activo AND i.activa
+      RETURNING u.id, u.nombre
+    `, [nombre.trim(), institucionId, cognitoSub]);
+    return resultado.rows[0] || null;
+  });
+}
+
+module.exports = { obtenerPerfil, listarUsuarios, consultarUsuario, actualizarNombre };
