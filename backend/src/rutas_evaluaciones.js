@@ -6,8 +6,9 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
   const publicacion = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/publicacion$/.exec(ruta);
   const intento = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/mi-intento$/.exec(ruta);
   const cuestionario = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/mi-intento\/preguntas$/.exec(ruta);
-  if (!curso && !pregunta && !publicacion && !intento && !cuestionario) return false;
-  const permitidos = cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["POST"] : ["GET", "POST"];
+  const respuestaIntento = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/mi-intento\/respuestas\/([^/]+)$/.exec(ruta);
+  if (!curso && !pregunta && !publicacion && !intento && !cuestionario && !respuestaIntento) return false;
+  const permitidos = respuestaIntento ? ["PUT"] : cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -15,6 +16,13 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (respuestaIntento) {
+      const contenido = await leerJson(solicitud);
+      const datos = await servicio.guardarRespuestaIntento(solicitud.tokenAcceso, solicitud.usuario.id, respuestaIntento[1], respuestaIntento[2], respuestaIntento[3], contenido);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { respuesta: datos } : { mensaje: "Intento, pregunta u opcion no encontrado." }));
+      return true;
+    }
     if (cuestionario) {
       const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
       const datos = await servicio.consultarPreguntasIntento(solicitud.tokenAcceso, solicitud.usuario.id, cuestionario[1], cuestionario[2], cursor);
@@ -60,7 +68,7 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio de evaluaciones no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
-      : estado === 409 ? (cuestionario ? "El intento esta finalizado o fuera del horario permitido." : intento ? "La evaluacion no esta dentro de su horario de disponibilidad." : publicacion ? "La evaluacion requiere preguntas completas y una apertura futura." : "La evaluacion no admite cambios o la posicion de la pregunta ya esta ocupada.")
+      : estado === 409 ? (cuestionario || respuestaIntento ? "El intento esta finalizado o fuera del horario permitido." : intento ? "La evaluacion no esta dentro de su horario de disponibilidad." : publicacion ? "La evaluacion requiere preguntas completas y una apertura futura." : "La evaluacion no admite cambios o la posicion de la pregunta ya esta ocupada.")
       : estado === 413 ? "El contenido supera el limite de 4096 bytes."
       : estado === 415 ? "Se requiere contenido JSON." : "No se pudo autorizar el acceso a las evaluaciones." }));
   }
