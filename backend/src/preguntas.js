@@ -55,4 +55,48 @@ async function agregarPregunta(pool, institucionId, cognitoSub, cursoId, evaluac
   }
 }
 
-module.exports = { agregarPregunta };
+async function listarPreguntasDocente(pool, institucionId, cognitoSub, cursoId, evaluacionId, despues = null) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if ([cursoId, evaluacionId].some(id => typeof id !== "string" || !uuid.test(id)) ||
+      (despues !== null && (typeof despues !== "string" || !uuid.test(despues)))) {
+    throw Object.assign(new Error("Los identificadores del cuestionario no son validos."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const actor = await cliente.query(`
+      SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
+      WHERE u.cognito_sub = $1 AND u.institucion_id = $2 AND u.activo AND i.activa FOR SHARE OF u
+    `, [cognitoSub, institucionId]);
+    const usuarioId = actor.rows[0]?.id;
+    const roles = usuarioId ? (await cliente.query("SELECT rol FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionId, usuarioId])).rows.map(fila => fila.rol) : [];
+    const gestiona = roles.some(rol => ["administradores", "responsables_institucion"].includes(rol));
+    if (!gestiona && !roles.includes("docentes")) throw Object.assign(new Error("No tiene permiso para consultar las preguntas."), { estado: 403 });
+    const curso = await cliente.query(`
+      SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
+        AND ($3::boolean OR EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
+          AND p.curso_id = c.id AND p.usuario_id = $4 AND p.rol = 'docentes')) FOR SHARE OF c
+    `, [institucionId, cursoId, gestiona, usuarioId]);
+    if (!curso.rows.length) return null;
+    const evaluacion = await cliente.query("SELECT id FROM evaluaciones WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 FOR SHARE", [institucionId, cursoId, evaluacionId]);
+    if (!evaluacion.rows.length) return null;
+    let orden = null;
+    if (despues) {
+      const cursor = await cliente.query("SELECT orden FROM preguntas_evaluacion WHERE institucion_id = $1 AND evaluacion_id = $2 AND id = $3", [institucionId, evaluacionId, despues]);
+      if (!cursor.rows.length) throw Object.assign(new Error("El cursor no pertenece al cuestionario."), { estado: 400 });
+      orden = cursor.rows[0].orden;
+    }
+    const resultado = await cliente.query(`
+      SELECT id, enunciado, orden, puntaje FROM preguntas_evaluacion
+      WHERE institucion_id = $1 AND evaluacion_id = $2 AND ($3::integer IS NULL OR orden > $3::integer)
+      ORDER BY orden LIMIT 51
+    `, [institucionId, evaluacionId, orden]);
+    const preguntas = resultado.rows.slice(0, 50);
+    const opciones = preguntas.length ? (await cliente.query("SELECT id, pregunta_id, texto, orden, correcta FROM opciones_pregunta WHERE institucion_id = $1 AND pregunta_id = ANY($2::uuid[]) ORDER BY pregunta_id, orden", [institucionId, preguntas.map(pregunta => pregunta.id)])).rows : [];
+    return {
+      preguntas: preguntas.map(pregunta => ({ ...pregunta, puntaje: Number(pregunta.puntaje),
+        opciones: opciones.filter(opcion => opcion.pregunta_id === pregunta.id).map(({ pregunta_id, ...opcion }) => opcion) })),
+      siguiente: resultado.rows.length > 50 ? preguntas[49].id : null
+    };
+  });
+}
+
+module.exports = { agregarPregunta, listarPreguntasDocente };

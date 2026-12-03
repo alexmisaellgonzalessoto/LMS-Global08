@@ -11,7 +11,7 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
   const resultado = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/mi-intento\/resultado$/.exec(ruta);
   const resultadosCurso = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/resultados$/.exec(ruta);
   if (!curso && !pregunta && !publicacion && !intento && !cuestionario && !respuestaIntento && !finalizacion && !resultado && !resultadosCurso) return false;
-  const permitidos = resultadosCurso ? ["GET"] : resultado ? ["GET"] : finalizacion ? ["PUT"] : respuestaIntento ? ["PUT"] : cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["POST"] : ["GET", "POST"];
+  const permitidos = resultadosCurso ? ["GET"] : resultado ? ["GET"] : finalizacion ? ["PUT"] : respuestaIntento ? ["PUT"] : cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["GET", "POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -65,6 +65,13 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
       const datos = await servicio.publicar(solicitud.tokenAcceso, solicitud.usuario.id, publicacion[1], publicacion[2], contenido);
       respuesta.writeHead(datos ? 200 : 404);
       respuesta.end(JSON.stringify(datos ? { evaluacion: datos } : { mensaje: "Evaluacion o curso no encontrado." }));
+      return true;
+    }
+    if (pregunta && solicitud.method === "GET") {
+      const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
+      const datos = await servicio.listarPreguntas(solicitud.tokenAcceso, solicitud.usuario.id, pregunta[1], pregunta[2], cursor);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos || { mensaje: "Evaluacion o curso no encontrado." }));
       return true;
     }
     if (pregunta) {
