@@ -1,0 +1,110 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { test } = require("node:test");
+const { PGlite } = require("@electric-sql/pglite");
+const { crearServidor } = require("../src/servidor");
+const { crearServicioCursos } = require("../src/servicio_cursos");
+
+test("Las clases se consultan con permisos y paginacion cronologica por curso", async (t) => {
+  const datos = new PGlite();
+  t.after(() => datos.close());
+  for (const archivo of ["001_instituciones_usuarios.sql", "002_rol_aplicacion.sql", "003_cursos_clases.sql"]) {
+    await datos.exec(await fs.readFile(path.join(__dirname, "../migraciones", archivo), "utf8"));
+  }
+  const institucionA = "00000000-0000-4000-8000-000000000001";
+  const institucionB = "00000000-0000-4000-8000-000000000002";
+  await datos.query("INSERT INTO instituciones (id, codigo, nombre) VALUES ($1, 'A', 'Institucion A'), ($2, 'B', 'Institucion B')", [institucionA, institucionB]);
+  const usuarios = {};
+  for (const rol of ["responsables_institucion", "docentes", "estudiantes"]) {
+    const usuario = (await datos.query("INSERT INTO usuarios (institucion_id, cognito_sub, correo, nombre) VALUES ($1, gen_random_uuid(), $2, $2) RETURNING id, cognito_sub", [institucionA, `${rol}@a.invalid`])).rows[0];
+    await datos.query("INSERT INTO usuarios_roles VALUES ($1, $2, $3)", [institucionA, usuario.id, rol]);
+    usuarios[rol] = usuario;
+  }
+  const cursos = [];
+  for (const [institucion, codigo] of [[institucionA, "MAT"], [institucionA, "FIS"], [institucionB, "AJENO"]]) {
+    cursos.push((await datos.query("INSERT INTO cursos (institucion_id, codigo, nombre) VALUES ($1, $2, $2) RETURNING id", [institucion, codigo])).rows[0].id);
+  }
+  const [curso, otroCurso, cursoAjeno] = cursos;
+  for (const rol of ["docentes", "estudiantes"]) {
+    await datos.query("INSERT INTO cursos_participantes (institucion_id, curso_id, usuario_id, rol) VALUES ($1, $2, $3, $4)", [institucionA, curso, usuarios[rol].id, rol]);
+  }
+  await datos.query("INSERT INTO clases (institucion_id, curso_id, titulo, inicio, fin) SELECT $1, $2, 'Clase ' || n, '2026-12-10T15:00:00.123456Z'::timestamptz + (n / 3) * interval '1 hour', '2026-12-10T16:00:00.123456Z'::timestamptz + (n / 3) * interval '1 hour' FROM generate_series(1, 55) n", [institucionA, curso]);
+  const claseAjena = (await datos.query("INSERT INTO clases (institucion_id, curso_id, titulo, inicio, fin) VALUES ($1, $2, 'Otra clase', now(), now() + interval '1 hour') RETURNING id", [institucionB, cursoAjeno])).rows[0].id;
+  const esperadas = (await datos.query("SELECT id FROM clases WHERE institucion_id = $1 AND curso_id = $2 ORDER BY inicio, id", [institucionA, curso])).rows.map(clase => clase.id);
+  await datos.exec("SET ROLE lms_aplicacion");
+  let identidad = usuarios.responsables_institucion.cognito_sub;
+  let fallo = false;
+  const servicio = crearServicioCursos({
+    resolverInstitucion: async () => { if (fallo) throw new Error("detalle privado"); return institucionA; },
+    abrirPool: () => ({ connect: async () => ({ query: (sql, parametros) => datos.query(sql, parametros), release: () => {} }), end: async () => {} })
+  });
+  const servidor = crearServidor({ verificador: { verify: async () => ({ sub: identidad, "cognito:groups": ["administradores"] }) }, cursos: servicio });
+  await new Promise(resolve => servidor.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => servidor.close(resolve)));
+  const base = `http://127.0.0.1:${servidor.address().port}`;
+  const headers = { Authorization: "Bearer prueba", "X-Institucion-Id": institucionB };
+  const consultar = (id = curso, sufijo = "") => fetch(`${base}/api/academico/cursos/${id}/clases${sufijo}`, { headers });
+
+  await t.test("Pagina cronologicamente sin repetir clases con el mismo horario", async () => {
+    const respuesta = await consultar(curso, `?institucion=${institucionB}`);
+    assert.equal(respuesta.status, 200);
+    const primera = await respuesta.json();
+    assert.equal(primera.clases.length, 50);
+    const segunda = await (await consultar(curso, `?despues=${primera.siguiente}`)).json();
+    assert.equal(segunda.clases.length, 5);
+    assert.equal(segunda.siguiente, null);
+    assert.deepEqual([...primera.clases, ...segunda.clases].map(clase => clase.id), esperadas);
+    assert.equal((await datos.query("SELECT id FROM clases")).rows.length, 0);
+  });
+
+  await t.test("Docentes y estudiantes necesitan una inscripcion vigente en el curso", async () => {
+    for (const rol of ["docentes", "estudiantes"]) {
+      identidad = usuarios[rol].cognito_sub;
+      assert.equal((await consultar()).status, 200);
+      assert.equal((await consultar(otroCurso)).status, 404);
+    }
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE usuarios_roles SET rol = 'docentes' WHERE usuario_id = $1", [usuarios.estudiantes.id]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    assert.equal((await consultar()).status, 404);
+    identidad = usuarios.docentes.cognito_sub;
+    await datos.exec("RESET ROLE");
+    await datos.query("DELETE FROM cursos_participantes WHERE usuario_id = $1", [usuarios.docentes.id]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    assert.equal((await consultar()).status, 404);
+    identidad = usuarios.responsables_institucion.cognito_sub;
+  });
+
+  await t.test("Oculta cursos ajenos y devuelve un listado vacio para un curso autorizado sin clases", async () => {
+    assert.equal((await consultar(cursoAjeno)).status, 404);
+    assert.equal((await consultar("00000000-0000-4000-8000-000000000099")).status, 404);
+    assert.deepEqual(await (await consultar(otroCurso)).json(), { clases: [], siguiente: null });
+    assert.equal((await consultar(curso, `?despues=${claseAjena}`)).status, 400);
+  });
+
+  await t.test("Valida autenticacion, metodo e identificadores", async () => {
+    assert.equal((await consultar("invalido")).status, 400);
+    assert.equal((await consultar(curso, "?despues=invalido")).status, 400);
+    assert.equal((await fetch(`${base}/api/academico/cursos/${curso}/clases`)).status, 401);
+    const respuesta = await fetch(`${base}/api/academico/cursos/${curso}/clases`, { method: "POST", headers });
+    assert.equal(respuesta.status, 405);
+    assert.equal(respuesta.headers.get("allow"), "GET");
+  });
+
+  await t.test("Bloquea cursos, usuarios e instituciones inactivos", async () => {
+    await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
+    assert.equal((await consultar()).status, 404);
+    await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
+    assert.equal((await consultar()).status, 403);
+    await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
+    assert.equal((await consultar()).status, 403);
+  });
+
+  await t.test("Los errores internos no aparecen en la respuesta", async () => {
+    fallo = true;
+    const respuesta = await consultar();
+    assert.equal(respuesta.status, 503);
+    assert.ok(!(await respuesta.text()).includes("detalle privado"));
+  });
+});
