@@ -1,0 +1,14 @@
+{
+  "name": "lms-global08-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Base de los microservicios del LMS Global08",
+  "main": "src/servidor.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/servidor.js",
+    "comprobar": "node --check src/servidor.js"
+  }
+}
