@@ -42,6 +42,7 @@ test("La asignacion de roles academicos respeta permisos, institucion y transacc
   const base = `http://127.0.0.1:${servidor.address().port}`;
   const headers = { Authorization: "Bearer prueba", "Content-Type": "application/json", "X-Institucion-Id": institucionB };
   const cambiar = (id, roles) => fetch(`${base}/api/usuarios/${id}/roles`, { method: "PUT", headers, body: JSON.stringify({ roles }) });
+  const cambiarEstado = (id, activo) => fetch(`${base}/api/usuarios/${id}/estado`, { method: "PUT", headers, body: JSON.stringify({ activo }) });
 
   await t.test("Asigna, reemplaza y retira los roles academicos", async () => {
     for (const roles of [["docentes", "estudiantes"], ["docentes"], [], ["estudiantes"]]) {
@@ -80,6 +81,45 @@ test("La asignacion de roles academicos respeta permisos, institucion y transacc
     await datos.exec("SET ROLE lms_aplicacion");
   });
 
+  await t.test("Desactiva y reactiva el acceso del usuario sin borrar sus datos ni sus roles", async () => {
+    const respuesta = await cambiarEstado(destino.id, false);
+    assert.equal(respuesta.status, 200);
+    assert.deepEqual(await respuesta.json(), { usuario: { id: destino.id, activo: false } });
+    identidad = destino.cognito_sub;
+    const perfil = () => fetch(`${base}/api/usuarios/perfil`, { headers });
+    assert.equal((await perfil()).status, 403);
+    assert.equal((await fetch(`${base}/api/usuarios/perfil`, { method: "PATCH", headers, body: '{"nombre":"Intento"}' })).status, 403);
+    identidad = actor.cognito_sub;
+    assert.equal((await cambiarEstado(destino.id, true)).status, 200);
+    identidad = destino.cognito_sub;
+    const recuperado = await perfil();
+    assert.equal(recuperado.status, 200);
+    assert.deepEqual((await recuperado.json()).usuario.roles, ["estudiantes"]);
+    identidad = actor.cognito_sub;
+  });
+
+  await t.test("Protege el estado propio, las cuentas administrativas y las instituciones ajenas", async () => {
+    assert.equal((await cambiarEstado(actor.id, false)).status, 403);
+    assert.equal((await cambiarEstado(administrador.id, false)).status, 403);
+    assert.equal((await cambiarEstado(ajeno.id, false)).status, 404);
+    assert.equal((await cambiarEstado("00000000-0000-4000-8000-000000000099", false)).status, 404);
+    identidad = destino.cognito_sub;
+    assert.equal((await cambiarEstado(actor.id, false)).status, 403);
+    identidad = actor.cognito_sub;
+  });
+
+  await t.test("Valida el estado, el identificador, los campos y el metodo de la solicitud", async () => {
+    for (const activo of ["false", null, 0, [], {}]) {
+      assert.equal((await cambiarEstado(destino.id, activo)).status, 400);
+    }
+    assert.equal((await cambiarEstado("invalido", false)).status, 400);
+    assert.equal((await fetch(`${base}/api/usuarios/${destino.id}/estado`, { method: "PUT", headers, body: '{"activo":false,"roles":[]}' })).status, 400);
+    const metodo = await fetch(`${base}/api/usuarios/${destino.id}/estado`, { headers });
+    assert.equal(metodo.status, 405);
+    assert.equal(metodo.headers.get("allow"), "PUT");
+    assert.equal((await fetch(`${base}/api/usuarios/${destino.id}/estado`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: '{"activo":false}' })).status, 401);
+  });
+
   await t.test("No acepta privilegios del token sin permiso guardado ni usuarios inactivos", async () => {
     identidad = destino.cognito_sub;
     assert.equal((await cambiar(administrador.id, [])).status, 403);
@@ -88,6 +128,7 @@ test("La asignacion de roles academicos respeta permisos, institucion y transacc
     await datos.query("UPDATE usuarios SET activo = false WHERE id = $1", [actor.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await cambiar(destino.id, [])).status, 403);
+    assert.equal((await cambiarEstado(destino.id, false)).status, 403);
   });
 
   await t.test("Exige autenticacion y solo admite PUT en la ruta de roles", async () => {
