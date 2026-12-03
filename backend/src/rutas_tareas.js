@@ -6,8 +6,9 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
   const entrega = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/mi-entrega$/.exec(ruta);
   const revision = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/entregas$/.exec(ruta);
   const calificacion = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/entregas\/([^/]+)\/calificacion$/.exec(ruta);
-  if (!curso && !publicacion && !entrega && !revision && !calificacion) return false;
-  const permitidos = calificacion ? ["PUT"] : revision ? ["GET"] : publicacion ? ["PUT"] : entrega ? ["GET", "PUT"] : ["GET", "POST"];
+  const notaPropia = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/mi-calificacion$/.exec(ruta);
+  if (!curso && !publicacion && !entrega && !revision && !calificacion && !notaPropia) return false;
+  const permitidos = notaPropia ? ["GET"] : calificacion ? ["PUT"] : revision ? ["GET"] : publicacion ? ["PUT"] : entrega ? ["GET", "PUT"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -15,6 +16,12 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (notaPropia) {
+      const datos = await servicio.consultarCalificacion(solicitud.tokenAcceso, solicitud.usuario.id, notaPropia[1], notaPropia[2]);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { calificacion: datos } : { mensaje: "Calificacion no encontrada." }));
+      return true;
+    }
     if (calificacion) {
       const contenido = await leerJson(solicitud);
       const datos = await servicio.calificar(solicitud.tokenAcceso, solicitud.usuario.id, calificacion[1], calificacion[2], calificacion[3], contenido);

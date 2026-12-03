@@ -9,7 +9,7 @@ const { crearServicioTareas } = require("../src/servicio_tareas");
 test("Las entregas usan la identidad autenticada y respetan permisos y plazo", async (t) => {
   const datos = new PGlite();
   t.after(() => datos.close());
-  for (const archivo of ["001_instituciones_usuarios.sql", "002_rol_aplicacion.sql", "003_cursos_clases.sql", "004_tareas_entregas.sql"]) {
+  for (const archivo of ["001_instituciones_usuarios.sql", "002_rol_aplicacion.sql", "003_cursos_clases.sql", "004_tareas_entregas.sql", "005_calificaciones_entregas.sql"]) {
     await datos.exec(await fs.readFile(path.join(__dirname, "../migraciones", archivo), "utf8"));
   }
   const institucionA = "00000000-0000-4000-8000-000000000001";
@@ -44,6 +44,7 @@ test("Las entregas usan la identidad autenticada y respetan permisos y plazo", a
   const headers = { Authorization: "Bearer prueba", "Content-Type": "application/json", "X-Usuario-Id": usuarios.otro.id, "X-Institucion-Id": institucionB };
   const entregar = (contenido = { contenido: " Mi respuesta " }, idCurso = curso, idTarea = tarea) => fetch(`${base}/api/tareas/cursos/${idCurso}/${idTarea}/mi-entrega?usuario=${usuarios.otro.id}`, { method: "PUT", headers, body: JSON.stringify(contenido) });
   const consultar = (idCurso = curso, idTarea = tarea) => fetch(`${base}/api/tareas/cursos/${idCurso}/${idTarea}/mi-entrega?usuario=${usuarios.otro.id}`, { headers });
+  const consultarNota = (idCurso = curso, idTarea = tarea) => fetch(`${base}/api/tareas/cursos/${idCurso}/${idTarea}/mi-calificacion?usuario=${usuarios.otro.id}`, { headers });
 
   await t.test("Guarda y reemplaza solo la respuesta del estudiante autenticado", async () => {
     assert.equal((await consultar()).status, 404);
@@ -83,11 +84,55 @@ test("Las entregas usan la identidad autenticada y respetan permisos y plazo", a
     assert.equal((await fetch(`${base}/api/tareas/cursos/${curso}/${tarea}/mi-entrega`)).status, 401);
   });
 
+  await t.test("Cada estudiante consulta solo su nota y retroalimentacion despues del cierre", async () => {
+    assert.equal((await consultarNota()).status, 404);
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE tareas SET fecha_limite = clock_timestamp() - interval '1 day' WHERE id = $1", [tarea]);
+    await datos.query("INSERT INTO cursos_participantes (institucion_id, curso_id, usuario_id, rol) VALUES ($1, $2, $3, 'docentes')", [institucionA, curso, usuarios.docente.id]);
+    const entregas = (await datos.query("SELECT id, usuario_id FROM entregas WHERE tarea_id = $1", [tarea])).rows;
+    await datos.exec("SET ROLE lms_aplicacion");
+    identidad = usuarios.docente.cognito_sub;
+    for (const [nombre, porcentaje] of [["alumno", 0], ["otro", 85.75]]) {
+      const entrega = entregas.find(fila => fila.usuario_id === usuarios[nombre].id);
+      const respuesta = await fetch(`${base}/api/tareas/cursos/${curso}/${tarea}/entregas/${entrega.id}/calificacion`, {
+        method: "PUT", headers, body: JSON.stringify({ porcentaje, retroalimentacion: `Revision de ${nombre}` })
+      });
+      assert.equal(respuesta.status, 200);
+    }
+    for (const [nombre, porcentaje] of [["alumno", 0], ["otro", 85.75]]) {
+      identidad = usuarios[nombre].cognito_sub;
+      const respuesta = await consultarNota();
+      assert.equal(respuesta.status, 200);
+      const { calificacion } = await respuesta.json();
+      assert.equal(calificacion.entrega_id, entregas.find(fila => fila.usuario_id === usuarios[nombre].id).id);
+      assert.equal(calificacion.porcentaje, porcentaje);
+      assert.equal(calificacion.retroalimentacion, `Revision de ${nombre}`);
+      assert.ok(!Object.hasOwn(calificacion, "calificador_id"));
+    }
+    identidad = usuarios.alumno.cognito_sub;
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE tareas SET fecha_limite = clock_timestamp() + interval '1 day' WHERE id = $1", [tarea]);
+    await datos.exec("SET ROLE lms_aplicacion");
+  });
+
+  await t.test("La consulta de notas valida referencias, autenticacion y metodo", async () => {
+    assert.equal((await consultarNota(cursoAjeno)).status, 404);
+    assert.equal((await consultarNota(curso, borrador)).status, 404);
+    assert.equal((await consultarNota("invalido")).status, 400);
+    assert.equal((await consultarNota(curso, "invalido")).status, 400);
+    const url = `${base}/api/tareas/cursos/${curso}/${tarea}/mi-calificacion`;
+    assert.equal((await fetch(url)).status, 401);
+    const metodo = await fetch(url, { method: "PUT", headers, body: '{"porcentaje":100}' });
+    assert.equal(metodo.status, 405);
+    assert.equal(metodo.headers.get("allow"), "GET");
+  });
+
   await t.test("Un usuario que pierde el rol de estudiante no puede consultar entregas", async () => {
     await datos.exec("RESET ROLE");
     await datos.query("DELETE FROM usuarios_roles WHERE usuario_id = $1", [usuarios.alumno.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await consultarNota()).status, 403);
     await datos.exec("RESET ROLE");
     await datos.query("INSERT INTO usuarios_roles VALUES ($1, $2, 'estudiantes')", [institucionA, usuarios.alumno.id]);
     await datos.exec("SET ROLE lms_aplicacion");
@@ -99,6 +144,7 @@ test("Las entregas usan la identidad autenticada y respetan permisos y plazo", a
     identidad = usuarios.docente.cognito_sub;
     assert.equal((await entregar()).status, 403);
     assert.equal((await consultar()).status, 403);
+    assert.equal((await consultarNota()).status, 403);
     identidad = usuarios.alumno.cognito_sub;
   });
 
@@ -136,6 +182,7 @@ test("Las entregas usan la identidad autenticada y respetan permisos y plazo", a
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await entregar()).status, 404);
     assert.equal((await consultar()).status, 404);
+    assert.equal((await consultarNota()).status, 404);
     await datos.exec("RESET ROLE");
     await datos.query("INSERT INTO cursos_participantes (institucion_id, curso_id, usuario_id, rol) VALUES ($1, $2, $3, 'estudiantes')", [institucionA, curso, usuarios.alumno.id]);
     await datos.exec("SET ROLE lms_aplicacion");
@@ -145,11 +192,14 @@ test("Las entregas usan la identidad autenticada y respetan permisos y plazo", a
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await entregar()).status, 404);
     assert.equal((await consultar()).status, 404);
+    assert.equal((await consultarNota()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await entregar()).status, 403);
     assert.equal((await consultar()).status, 403);
+    assert.equal((await consultarNota()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await entregar()).status, 403);
     assert.equal((await consultar()).status, 403);
+    assert.equal((await consultarNota()).status, 403);
   });
 });
