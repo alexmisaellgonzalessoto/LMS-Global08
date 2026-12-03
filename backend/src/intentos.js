@@ -68,10 +68,12 @@ async function consultarPreguntasIntento(pool, institucionId, cognitoSub, cursoI
       orden = cursor.rows[0].orden;
     }
     const resultado = await cliente.query(`
-      SELECT id, enunciado, orden, puntaje FROM preguntas_evaluacion
-      WHERE institucion_id = $1 AND evaluacion_id = $2 AND ($3::integer IS NULL OR orden > $3::integer)
-      ORDER BY orden LIMIT 51
-    `, [institucionId, evaluacionId, orden]);
+      SELECT p.id, p.enunciado, p.orden, p.puntaje, r.opcion_id AS opcion_seleccionada_id
+      FROM preguntas_evaluacion p LEFT JOIN respuestas_evaluacion r
+        ON r.institucion_id = p.institucion_id AND r.pregunta_id = p.id AND r.intento_id = $4
+      WHERE p.institucion_id = $1 AND p.evaluacion_id = $2 AND ($3::integer IS NULL OR p.orden > $3::integer)
+      ORDER BY p.orden LIMIT 51
+    `, [institucionId, evaluacionId, orden, intento.rows[0].id]);
     const preguntas = resultado.rows.slice(0, 50);
     const opciones = preguntas.length ? (await cliente.query("SELECT id, pregunta_id, texto, orden FROM opciones_pregunta WHERE institucion_id = $1 AND pregunta_id = ANY($2::uuid[]) ORDER BY pregunta_id, orden", [institucionId, preguntas.map(pregunta => pregunta.id)])).rows : [];
     return {

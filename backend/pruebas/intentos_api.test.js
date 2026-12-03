@@ -91,7 +91,8 @@ test("El inicio de intentos respeta identidad, inscripcion y horario", async (t)
     assert.equal(new Set(todas.map(pregunta => pregunta.id)).size, 55);
     for (const pregunta of todas) {
       assert.equal(pregunta.puntaje, 10);
-      assert.deepEqual(Object.keys(pregunta).sort(), ["enunciado", "id", "opciones", "orden", "puntaje"]);
+      assert.equal(pregunta.opcion_seleccionada_id, null);
+      assert.deepEqual(Object.keys(pregunta).sort(), ["enunciado", "id", "opcion_seleccionada_id", "opciones", "orden", "puntaje"]);
       assert.deepEqual(pregunta.opciones.map(opcion => opcion.orden), [1, 2]);
       for (const opcion of pregunta.opciones) assert.deepEqual(Object.keys(opcion).sort(), ["id", "orden", "texto"]);
     }
@@ -118,6 +119,29 @@ test("El inicio de intentos respeta identidad, inscripcion y horario", async (t)
     assert.equal((await responder(pregunta.id, { opcion_id: pregunta.opciones[0].id }, evaluaciones.abierta, cursoAjeno)).status, 404);
     for (const contenido of [null, [], {}, { opcion_id: "invalido" }, { opcion_id: pregunta.opciones[0].id, usuario_id: usuarios.otro.id }]) assert.equal((await responder(pregunta.id, contenido)).status, 400);
     assert.equal((await responder("invalido", { opcion_id: pregunta.opciones[0].id })).status, 400);
+  });
+
+  await t.test("Recupera las opciones guardadas en ambas paginas sin mezclar estudiantes", async () => {
+    const primera = await (await consultar()).json();
+    const segunda = await (await consultar(evaluaciones.abierta, curso, `?despues=${primera.siguiente}`)).json();
+    const pregunta = primera.preguntas[0];
+    const ultima = segunda.preguntas[4];
+    assert.equal(pregunta.opcion_seleccionada_id, pregunta.opciones[1].id);
+    assert.equal(ultima.opcion_seleccionada_id, null);
+    assert.equal((await responder(ultima.id, { opcion_id: ultima.opciones[1].id })).status, 200);
+    const repetida = await (await consultar(evaluaciones.abierta, curso, `?despues=${primera.siguiente}`)).json();
+    assert.equal(repetida.preguntas[4].opcion_seleccionada_id, ultima.opciones[1].id);
+    identidad = usuarios.otro.cognito_sub;
+    const otro = await (await consultar()).json();
+    assert.ok(otro.preguntas.every(fila => fila.opcion_seleccionada_id === null));
+    assert.equal((await responder(pregunta.id, { opcion_id: pregunta.opciones[0].id })).status, 200);
+    const propia = await (await consultar()).json();
+    assert.equal(propia.preguntas[0].opcion_seleccionada_id, pregunta.opciones[0].id);
+    identidad = usuarios.alumno.cognito_sub;
+    assert.equal((await (await consultar()).json()).preguntas[0].opcion_seleccionada_id, pregunta.opciones[1].id);
+    identidad = usuarios.otro.cognito_sub;
+    assert.equal((await responder(pregunta.id, { opcion_id: pregunta.opciones[1].id })).status, 200);
+    identidad = usuarios.alumno.cognito_sub;
   });
 
   await t.test("La consulta de preguntas tambien respeta la apertura y el cierre", async () => {
