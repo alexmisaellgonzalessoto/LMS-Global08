@@ -15,5 +15,8 @@
   "dependencies": {
     "aws-jwt-verify": "5.2.1",
     "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1"
   }
 }
