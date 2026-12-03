@@ -44,6 +44,10 @@ resource "aws_ecs_service" "microservicios" {
     Servicio = each.key
   }
 
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
   depends_on = [
     aws_ecs_cluster_capacity_providers.lms,
     aws_lb_listener_rule.microservicios,
