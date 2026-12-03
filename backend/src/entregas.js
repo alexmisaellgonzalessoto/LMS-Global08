@@ -41,4 +41,34 @@ async function guardarEntrega(pool, institucionId, cognitoSub, cursoId, tareaId,
   });
 }
 
-module.exports = { guardarEntrega };
+async function consultarEntregaPropia(pool, institucionId, cognitoSub, cursoId, tareaId) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (typeof cursoId !== "string" || !uuid.test(cursoId) || typeof tareaId !== "string" || !uuid.test(tareaId)) {
+    throw Object.assign(new Error("El curso o la tarea no son validos."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const actor = await cliente.query(`
+      SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
+      WHERE u.cognito_sub = $1 AND u.institucion_id = $2 AND u.activo AND i.activa
+        AND EXISTS (SELECT 1 FROM usuarios_roles r WHERE r.institucion_id = u.institucion_id
+          AND r.usuario_id = u.id AND r.rol = 'estudiantes')
+    `, [cognitoSub, institucionId]);
+    const usuarioId = actor.rows[0]?.id;
+    if (!usuarioId) {
+      throw Object.assign(new Error("Se requiere un estudiante activo para consultar su entrega."), { estado: 403 });
+    }
+    const resultado = await cliente.query(`
+      SELECT e.id, e.tarea_id, e.usuario_id, e.contenido, e.entregada_en
+      FROM entregas e
+      JOIN tareas t ON t.institucion_id = e.institucion_id AND t.id = e.tarea_id
+      JOIN cursos c ON c.institucion_id = t.institucion_id AND c.id = t.curso_id
+      WHERE e.institucion_id = $1 AND e.tarea_id = $2 AND e.usuario_id = $3
+        AND c.id = $4 AND c.activo AND t.publicada
+        AND EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
+          AND p.curso_id = c.id AND p.usuario_id = e.usuario_id AND p.rol = 'estudiantes')
+    `, [institucionId, tareaId, usuarioId, cursoId]);
+    return resultado.rows[0] || null;
+  });
+}
+
+module.exports = { guardarEntrega, consultarEntregaPropia };

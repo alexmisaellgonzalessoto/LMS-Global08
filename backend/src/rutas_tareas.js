@@ -5,7 +5,7 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
   const publicacion = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/publicacion$/.exec(ruta);
   const entrega = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/mi-entrega$/.exec(ruta);
   if (!curso && !publicacion && !entrega) return false;
-  const permitidos = publicacion || entrega ? ["PUT"] : ["GET", "POST"];
+  const permitidos = publicacion ? ["PUT"] : entrega ? ["GET", "PUT"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -14,6 +14,12 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
   }
   try {
     if (entrega) {
+      if (solicitud.method === "GET") {
+        const datos = await servicio.consultarEntrega(solicitud.tokenAcceso, solicitud.usuario.id, entrega[1], entrega[2]);
+        respuesta.writeHead(datos ? 200 : 404);
+        respuesta.end(JSON.stringify(datos ? { entrega: datos } : { mensaje: "Entrega no encontrada." }));
+        return true;
+      }
       const contenido = await leerJson(solicitud);
       const datos = await servicio.entregar(solicitud.tokenAcceso, solicitud.usuario.id, entrega[1], entrega[2], contenido);
       respuesta.writeHead(datos ? 200 : 404);
