@@ -75,6 +75,36 @@ test("El backend verifica los tokens antes de admitir solicitudes a la API", asy
   await t.test("Un token valido llega al enrutador sin habilitar rutas inexistentes", async () => {
     assert.equal((await solicitar(crearToken())).status, 404);
   });
+
+  await t.test("El perfil usa la identidad firmada e ignora identidades enviadas por el cliente", async () => {
+    const token = crearToken({ "cognito:groups": ["docentes", "docentes", "grupo_desconocido"] });
+    const respuesta = await fetch(`${base}/api/usuarios/perfil?usuario=otro`, {
+      headers: { Authorization: `Bearer ${token}`, "X-Usuario-Id": "otro" }
+    });
+    assert.equal(respuesta.status, 200);
+    assert.deepEqual(await respuesta.json(), { usuario: { id: "usuario-pruebas", roles: ["docentes"] } });
+  });
+
+  await t.test("El perfil requiere autenticacion", async () => {
+    assert.equal((await fetch(`${base}/api/usuarios/perfil`)).status, 401);
+  });
+
+  await t.test("El perfil no asigna un rol predeterminado cuando faltan grupos", async () => {
+    const respuesta = await fetch(`${base}/api/usuarios/perfil`, {
+      headers: { Authorization: `Bearer ${crearToken()}` }
+    });
+    assert.equal(respuesta.status, 200);
+    assert.deepEqual(await respuesta.json(), { usuario: { id: "usuario-pruebas", roles: [] } });
+  });
+
+  await t.test("El perfil solo admite consultas GET", async () => {
+    const respuesta = await fetch(`${base}/api/usuarios/perfil`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${crearToken()}` }
+    });
+    assert.equal(respuesta.status, 405);
+    assert.equal(respuesta.headers.get("allow"), "GET");
+  });
 });
 
 test("La ausencia de configuracion de Cognito no permite omitir la autenticacion", async (t) => {

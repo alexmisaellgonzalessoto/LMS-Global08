@@ -1,5 +1,6 @@
 const http = require("node:http");
 const { crearVerificador } = require("./autenticacion");
+const { atenderUsuarios } = require("./usuarios");
 
 function crearServidor({ verificador = crearVerificador() } = {}) {
   return http.createServer(async (solicitud, respuesta) => {
@@ -51,6 +52,10 @@ function crearServidor({ verificador = crearVerificador() } = {}) {
         respuesta.end(JSON.stringify({ mensaje: "El token de acceso no es valido." }));
         return;
       }
+    }
+
+    if (atenderUsuarios(solicitud, respuesta, ruta)) {
+      return;
     }
 
     respuesta.writeHead(404);
