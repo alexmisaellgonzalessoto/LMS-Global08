@@ -3,8 +3,9 @@ const { leerJson } = require("./lectura_json");
 async function atenderTareas(solicitud, respuesta, ruta, servicio) {
   const curso = /^\/api\/tareas\/cursos\/([^/]+)$/.exec(ruta);
   const publicacion = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/publicacion$/.exec(ruta);
-  if (!curso && !publicacion) return false;
-  const permitidos = publicacion ? ["PUT"] : ["GET", "POST"];
+  const entrega = /^\/api\/tareas\/cursos\/([^/]+)\/([^/]+)\/mi-entrega$/.exec(ruta);
+  if (!curso && !publicacion && !entrega) return false;
+  const permitidos = publicacion || entrega ? ["PUT"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -12,6 +13,13 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (entrega) {
+      const contenido = await leerJson(solicitud);
+      const datos = await servicio.entregar(solicitud.tokenAcceso, solicitud.usuario.id, entrega[1], entrega[2], contenido);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { entrega: datos } : { mensaje: "Tarea o curso no encontrado." }));
+      return true;
+    }
     if (publicacion) {
       const contenido = await leerJson(solicitud);
       const tarea = await servicio.publicar(solicitud.tokenAcceso, solicitud.usuario.id, publicacion[1], publicacion[2], contenido);
@@ -36,7 +44,7 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio de tareas no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
-      : estado === 409 ? "No se puede publicar una tarea cuya fecha limite ya vencio."
+      : estado === 409 ? (entrega ? "El plazo de entrega ya vencio." : "No se puede publicar una tarea cuya fecha limite ya vencio.")
       : estado === 413 ? "El contenido supera el limite de 4096 bytes."
       : estado === 415 ? "Se requiere contenido JSON." : "No se pudo autorizar el acceso a las tareas." }));
   }
