@@ -50,6 +50,7 @@ test("El inicio de intentos respeta identidad, inscripcion y horario", async (t)
   const responder = (preguntaId, contenido, evaluacion = evaluaciones.abierta, idCurso = curso) => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${evaluacion}/mi-intento/respuestas/${preguntaId}`, { method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
   const finalizar = (contenido = {}, evaluacion = evaluaciones.abierta, idCurso = curso) => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${evaluacion}/mi-intento/finalizacion`, { method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
   const resultado = (evaluacion = evaluaciones.abierta, idCurso = curso, sufijo = "") => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${evaluacion}/mi-intento/resultado${sufijo}`, { headers });
+  const listarResultados = (evaluacion = evaluaciones.abierta, idCurso = curso, sufijo = "") => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${evaluacion}/resultados${sufijo}`, { headers });
   let intentoAlumno;
 
   await t.test("Repetir el inicio conserva el intento y su hora original", async () => {
@@ -212,6 +213,63 @@ test("El inicio de intentos respeta identidad, inscripcion y horario", async (t)
     await datos.exec("SET ROLE lms_aplicacion");
   });
 
+  await t.test("El docente asignado pagina resultados finales y conserva el historial sin inscripcion", async () => {
+    assert.equal((await listarResultados()).status, 403);
+    identidad = usuarios.docente.cognito_sub;
+    assert.equal((await listarResultados()).status, 404);
+    await datos.exec("RESET ROLE");
+    await datos.query("INSERT INTO cursos_participantes (institucion_id, curso_id, usuario_id, rol) VALUES ($1, $2, $3, 'docentes')", [institucionA, curso, usuarios.docente.id]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    assert.equal((await listarResultados()).status, 409);
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE evaluaciones SET abre_en = clock_timestamp() - interval '2 hours', cierra_en = clock_timestamp() - interval '1 hour' WHERE id = $1", [evaluaciones.abierta]);
+    const adicionales = (await datos.query("INSERT INTO usuarios (institucion_id, cognito_sub, correo, nombre) SELECT $1, gen_random_uuid(), 'historico' || n || '@a.invalid', 'Estudiante ' || n FROM generate_series(1, 51) n RETURNING id", [institucionA])).rows;
+    for (const usuario of adicionales) await datos.query("INSERT INTO intentos_evaluacion (institucion_id, evaluacion_id, usuario_id, iniciado_en, finalizado_en, porcentaje) VALUES ($1, $2, $3, clock_timestamp() - interval '2 hours', clock_timestamp() - interval '1 hour', 75)", [institucionA, evaluaciones.abierta, usuario.id]);
+    await datos.query("INSERT INTO intentos_evaluacion (institucion_id, evaluacion_id, usuario_id) VALUES ($1, $2, $3)", [institucionA, evaluaciones.abierta, usuarios.docente.id]);
+    const ajeno = (await datos.query("INSERT INTO intentos_evaluacion (institucion_id, evaluacion_id, usuario_id) VALUES ($1, $2, $3) RETURNING id", [institucionA, evaluaciones.futura, usuarios.alumno.id])).rows[0].id;
+    await datos.exec("SET ROLE lms_aplicacion");
+    const respuesta = await listarResultados();
+    assert.equal(respuesta.status, 200);
+    const primera = await respuesta.json();
+    const segunda = await (await listarResultados(evaluaciones.abierta, curso, `?despues=${primera.siguiente}`)).json();
+    assert.equal(primera.resultados.length, 50);
+    assert.equal(segunda.resultados.length, 3);
+    assert.equal(segunda.siguiente, null);
+    const todas = [...primera.resultados, ...segunda.resultados];
+    assert.equal(new Set(todas.map(fila => fila.id)).size, 53);
+    assert.deepEqual(todas.map(fila => fila.id), todas.map(fila => fila.id).sort());
+    assert.equal(todas.find(fila => fila.usuario_id === usuarios.alumno.id).porcentaje, 3.57);
+    for (const fila of todas) {
+      assert.deepEqual(Object.keys(fila).sort(), ["finalizado_en", "id", "iniciado_en", "nombre", "porcentaje", "usuario_id"]);
+      assert.equal(typeof fila.porcentaje, "number");
+    }
+    assert.equal((await listarResultados(evaluaciones.abierta, curso, `?despues=${ajeno}`)).status, 400);
+    assert.equal((await listarResultados(evaluaciones.abierta, curso, "?despues=invalido")).status, 400);
+    assert.equal((await listarResultados(evaluaciones.abierta, cursoAjeno)).status, 404);
+    assert.equal((await listarResultados(evaluaciones.borrador)).status, 404);
+    await datos.exec("RESET ROLE");
+    await datos.query("DELETE FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionA, usuarios.docente.id]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    assert.equal((await listarResultados()).status, 403);
+    await datos.exec("RESET ROLE");
+    await datos.query("DELETE FROM cursos_participantes WHERE usuario_id = $1", [usuarios.docente.id]);
+    await datos.query("INSERT INTO usuarios_roles VALUES ($1, $2, 'responsables_institucion')", [institucionA, usuarios.docente.id]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    assert.equal((await listarResultados()).status, 200);
+    await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
+    assert.equal((await listarResultados()).status, 404);
+    await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
+    assert.equal((await listarResultados()).status, 403);
+    await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
+    assert.equal((await listarResultados()).status, 403);
+    await datos.exec("RESET ROLE; UPDATE instituciones SET activa = true");
+    await datos.query("DELETE FROM usuarios_roles WHERE usuario_id = $1", [usuarios.docente.id]);
+    await datos.query("INSERT INTO usuarios_roles VALUES ($1, $2, 'docentes')", [institucionA, usuarios.docente.id]);
+    await datos.query("UPDATE evaluaciones SET abre_en = clock_timestamp() - interval '1 hour', cierra_en = clock_timestamp() + interval '1 hour' WHERE id = $1", [evaluaciones.abierta]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    identidad = usuarios.alumno.cognito_sub;
+  });
+
   await t.test("No reinicia un intento que ya fue finalizado ni muestra su nota", async () => {
     await datos.exec("RESET ROLE");
     await datos.exec("SET ROLE lms_aplicacion");
@@ -253,6 +311,12 @@ test("El inicio de intentos respeta identidad, inscripcion y horario", async (t)
     assert.equal((await consultar(evaluaciones.abierta, "invalido")).status, 400);
     const url = `${base}/api/evaluaciones/cursos/${curso}/${evaluaciones.abierta}/mi-intento`;
     assert.equal((await fetch(url, { method: "POST" })).status, 401);
+    const urlListado = `${base}/api/evaluaciones/cursos/${curso}/${evaluaciones.abierta}/resultados`;
+    assert.equal((await fetch(urlListado)).status, 401);
+    const metodoListado = await fetch(urlListado, { method: "POST", headers });
+    assert.equal(metodoListado.status, 405);
+    assert.equal(metodoListado.headers.get("allow"), "GET");
+    assert.equal((await listarResultados("invalido")).status, 400);
     const urlResultado = `${url}/resultado`;
     assert.equal((await fetch(urlResultado)).status, 401);
     const metodoResultado = await fetch(urlResultado, { method: "PUT", headers });
@@ -302,5 +366,8 @@ test("El inicio de intentos respeta identidad, inscripcion y horario", async (t)
     const consulta = await resultado();
     assert.equal(consulta.status, 503);
     assert.ok(!(await consulta.text()).includes("detalle privado"));
+    const listado = await listarResultados();
+    assert.equal(listado.status, 503);
+    assert.ok(!(await listado.text()).includes("detalle privado"));
   });
 });
