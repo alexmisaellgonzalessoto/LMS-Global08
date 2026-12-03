@@ -1,4 +1,5 @@
 const { crearPool } = require("./base_datos");
+const { cambiarRolesAcademicos } = require("./roles");
 const { crearResolverInstitucion } = require("./institucion_cognito");
 const { obtenerPerfil, listarUsuarios, consultarUsuario, actualizarNombre } = require("./perfiles");
 
@@ -27,6 +28,11 @@ function crearServicioPerfiles({ resolverInstitucion = crearResolverInstitucion(
       const institucionId = await resolverInstitucion(token, usuarioId);
       pool ||= abrirPool();
       return actualizarNombre(pool, institucionId, usuarioId, nombre);
+    },
+    async cambiarRoles(token, usuarioId, destinoId, roles) {
+      const institucionId = await resolverInstitucion(token, usuarioId);
+      pool ||= abrirPool();
+      return cambiarRolesAcademicos(pool, institucionId, usuarioId, destinoId, roles);
     }
   };
 }

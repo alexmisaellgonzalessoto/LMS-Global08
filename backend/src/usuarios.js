@@ -2,20 +2,33 @@ const { leerJson } = require("./lectura_json");
 
 async function atenderUsuarios(solicitud, respuesta, ruta, perfiles) {
   const listado = ruta === "/api/usuarios";
+  const rutaRoles = /^\/api\/usuarios\/([^/]+)\/roles$/.exec(ruta);
   const detalle = ruta !== "/api/usuarios/perfil" && /^\/api\/usuarios\/([^/]+)$/.exec(ruta);
-  if (!listado && !detalle && ruta !== "/api/usuarios/perfil") {
+  if (!listado && !detalle && !rutaRoles && ruta !== "/api/usuarios/perfil") {
     return false;
   }
 
   const editar = ruta === "/api/usuarios/perfil" && solicitud.method === "PATCH";
-  if (solicitud.method !== "GET" && !editar) {
-    respuesta.setHeader("Allow", ruta === "/api/usuarios/perfil" ? "GET, PATCH" : "GET");
+  const editarRoles = rutaRoles && solicitud.method === "PUT";
+  if ((rutaRoles && !editarRoles) || (!rutaRoles && solicitud.method !== "GET" && !editar)) {
+    respuesta.setHeader("Allow", rutaRoles ? "PUT" : ruta === "/api/usuarios/perfil" ? "GET, PATCH" : "GET");
     respuesta.writeHead(405);
     respuesta.end(JSON.stringify({ mensaje: "Metodo no permitido." }));
     return true;
   }
 
   try {
+    if (editarRoles) {
+      const contenido = await leerJson(solicitud);
+      if (!contenido || typeof contenido !== "object" || Array.isArray(contenido) ||
+          Object.keys(contenido).length !== 1 || !Object.hasOwn(contenido, "roles")) {
+        throw Object.assign(new Error("Solo se permite enviar roles academicos."), { estado: 400 });
+      }
+      const usuario = await perfiles.cambiarRoles(solicitud.tokenAcceso, solicitud.usuario.id, rutaRoles[1], contenido.roles);
+      respuesta.writeHead(usuario ? 200 : 404);
+      respuesta.end(JSON.stringify(usuario ? { usuario } : { mensaje: "Usuario no encontrado." }));
+      return true;
+    }
     if (editar) {
       const contenido = await leerJson(solicitud);
       if (!contenido || typeof contenido !== "object" || Array.isArray(contenido) ||
