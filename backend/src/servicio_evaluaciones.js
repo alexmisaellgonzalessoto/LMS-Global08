@@ -2,6 +2,7 @@ const { crearPool } = require("./base_datos");
 const { crearResolverInstitucion } = require("./institucion_cognito");
 const { listarEvaluaciones, crearEvaluacion } = require("./evaluaciones");
 const { agregarPregunta } = require("./preguntas");
+const { publicarEvaluacion } = require("./publicacion_evaluaciones");
 
 function crearServicioEvaluaciones({ resolverInstitucion = crearResolverInstitucion(), abrirPool = crearPool } = {}) {
   let pool;
@@ -23,6 +24,11 @@ function crearServicioEvaluaciones({ resolverInstitucion = crearResolverInstituc
       const institucionId = await resolverInstitucion(token, usuarioId);
       pool ||= abrirPool();
       return agregarPregunta(pool, institucionId, usuarioId, cursoId, evaluacionId, contenido);
+    },
+    async publicar(token, usuarioId, cursoId, evaluacionId, contenido) {
+      const institucionId = await resolverInstitucion(token, usuarioId);
+      pool ||= abrirPool();
+      return publicarEvaluacion(pool, institucionId, usuarioId, cursoId, evaluacionId, contenido);
     }
   };
 }
