@@ -176,4 +176,34 @@ async function finalizarIntento(pool, institucionId, cognitoSub, cursoId, evalua
   });
 }
 
-module.exports = { iniciarIntento, consultarPreguntasIntento, guardarRespuestaIntento, finalizarIntento };
+async function consultarResultadoIntento(pool, institucionId, cognitoSub, cursoId, evaluacionId) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if ([cursoId, evaluacionId].some(id => typeof id !== "string" || !uuid.test(id))) {
+    throw Object.assign(new Error("Los identificadores de la consulta no son validos."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const actor = await cliente.query(`
+      SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
+      WHERE u.cognito_sub = $1 AND u.institucion_id = $2 AND u.activo AND i.activa
+        AND EXISTS (SELECT 1 FROM usuarios_roles r WHERE r.institucion_id = u.institucion_id
+          AND r.usuario_id = u.id AND r.rol = 'estudiantes') FOR SHARE OF u
+    `, [cognitoSub, institucionId]);
+    const usuarioId = actor.rows[0]?.id;
+    if (!usuarioId) throw Object.assign(new Error("Se requiere un estudiante activo para consultar el intento."), { estado: 403 });
+    const curso = await cliente.query(`
+      SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
+        AND EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
+          AND p.curso_id = c.id AND p.usuario_id = $3 AND p.rol = 'estudiantes') FOR SHARE OF c
+    `, [institucionId, cursoId, usuarioId]);
+    if (!curso.rows.length) return null;
+    const evaluacion = await cliente.query("SELECT id FROM evaluaciones WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 AND publicada FOR SHARE", [institucionId, cursoId, evaluacionId]);
+    if (!evaluacion.rows.length) return null;
+    const intento = await cliente.query("SELECT id, evaluacion_id, iniciado_en, finalizado_en, porcentaje FROM intentos_evaluacion WHERE institucion_id = $1 AND evaluacion_id = $2 AND usuario_id = $3 FOR SHARE", [institucionId, evaluacionId, usuarioId]);
+    if (!intento.rows.length) return null;
+    const cierre = await cliente.query("SELECT 1 FROM evaluaciones WHERE institucion_id = $1 AND id = $2 AND cierra_en <= clock_timestamp()", [institucionId, evaluacionId]);
+    if (!intento.rows[0].finalizado_en || !cierre.rows.length) throw Object.assign(new Error("El resultado requiere un intento finalizado y una evaluacion cerrada."), { estado: 409 });
+    return { ...intento.rows[0], porcentaje: Number(intento.rows[0].porcentaje) };
+  });
+}
+
+module.exports = { iniciarIntento, consultarPreguntasIntento, guardarRespuestaIntento, finalizarIntento, consultarResultadoIntento };
