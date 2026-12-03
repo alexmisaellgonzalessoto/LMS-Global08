@@ -41,6 +41,8 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
   t.after(() => new Promise(resolve => servidor.close(resolve)));
   const base = `http://127.0.0.1:${servidor.address().port}`;
   const headers = { Authorization: "Bearer prueba", "X-Institucion-Id": institucionB };
+  const contenidoArchivo = { nombre_original: " Guia.pdf ", tipo_contenido: "application/pdf", tamano_bytes: 2048 };
+  const registrar = (contenido = contenidoArchivo, id = curso) => fetch(`${base}/api/archivos/cursos/${id}`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
   const consultar = (id = curso, sufijo = "") => fetch(`${base}/api/archivos/cursos/${id}${sufijo}`, { headers });
 
   await t.test("El estudiante pagina solo materiales disponibles sin exponer claves de S3", async () => {
@@ -74,6 +76,48 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     assert.equal((await consultar(cursoAjeno)).status, 404);
   });
 
+  await t.test("Docentes y responsables registran cargas pendientes con su propia identidad", async () => {
+    for (const rol of ["docentes", "responsables_institucion"]) {
+      identidad = usuarios[rol].cognito_sub;
+      const respuesta = await registrar();
+      assert.equal(respuesta.status, 201);
+      const archivo = (await respuesta.json()).archivo;
+      assert.equal(archivo.curso_id, curso);
+      assert.equal(archivo.nombre_original, "Guia.pdf");
+      assert.equal(archivo.tipo_contenido, "application/pdf");
+      assert.equal(archivo.tamano_bytes, "2048");
+      assert.equal(archivo.estado, "pendiente");
+      assert.equal(archivo.disponible_en, null);
+      assert.ok(!Object.hasOwn(archivo, "clave_objeto"));
+      await datos.exec("RESET ROLE");
+      const registro = (await datos.query("SELECT institucion_id, autor_id, clave_objeto FROM archivos_curso WHERE id = $1", [archivo.id])).rows[0];
+      assert.equal(registro.institucion_id, institucionA);
+      assert.equal(registro.autor_id, usuarios[rol].id);
+      assert.equal(registro.clave_objeto, `instituciones/${institucionA}/cursos/${curso}/archivos/${archivo.id}`);
+      await datos.exec("SET ROLE lms_aplicacion");
+    }
+    identidad = usuarios.estudiantes.cognito_sub;
+    const a = await (await consultar()).json();
+    const b = await (await consultar(curso, `?despues=${a.siguiente}`)).json();
+    assert.equal(a.archivos.length + b.archivos.length, 55);
+    assert.equal((await registrar()).status, 403);
+    identidad = usuarios.responsables_institucion.cognito_sub;
+  });
+
+  await t.test("Valida metadatos y rechaza autores, claves o estados enviados por el cliente", async () => {
+    for (const contenido of [null, [], {}, { ...contenidoArchivo, nombre_original: " " }, { ...contenidoArchivo, nombre_original: "carpeta/archivo.pdf" }, { ...contenidoArchivo, nombre_original: "x".repeat(256) }, { ...contenidoArchivo, tipo_contenido: "invalido" }, { ...contenidoArchivo, tamano_bytes: 0 }, { ...contenidoArchivo, tamano_bytes: -1 }, { ...contenidoArchivo, tamano_bytes: 1.5 }, { ...contenidoArchivo, tamano_bytes: "2048" }, { ...contenidoArchivo, tamano_bytes: Number.MAX_SAFE_INTEGER + 1 }, { ...contenidoArchivo, autor_id: usuarios.docentes.id }, { ...contenidoArchivo, institucion_id: institucionB }, { ...contenidoArchivo, clave_objeto: "otra/clave" }, { ...contenidoArchivo, estado: "disponible" }]) assert.equal((await registrar(contenido)).status, 400);
+    assert.equal((await registrar(contenidoArchivo, "invalido")).status, 400);
+    assert.equal((await registrar(contenidoArchivo, cursoAjeno)).status, 404);
+    identidad = usuarios.docentes.cognito_sub;
+    assert.equal((await registrar(contenidoArchivo, cursoVacio)).status, 404);
+    identidad = usuarios.responsables_institucion.cognito_sub;
+    const url = `${base}/api/archivos/cursos/${curso}`;
+    assert.equal((await fetch(url, { method: "POST" })).status, 401);
+    assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body: "archivo" })).status, 415);
+    assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{invalido" })).status, 400);
+    assert.equal((await registrar({ ...contenidoArchivo, nombre_original: "x".repeat(5000) })).status, 413);
+  });
+
   await t.test("Exige inscripcion y el rol vigente aunque el token afirme administrar", async () => {
     identidad = usuarios.estudiantes.cognito_sub;
     assert.equal((await consultar(cursoVacio)).status, 404);
@@ -81,11 +125,13 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     await datos.query("UPDATE usuarios_roles SET rol = 'docentes' WHERE usuario_id = $1", [usuarios.estudiantes.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
+    assert.equal((await registrar()).status, 404);
     identidad = usuarios.docentes.cognito_sub;
     await datos.exec("RESET ROLE");
     await datos.query("DELETE FROM cursos_participantes WHERE usuario_id = $1", [usuarios.docentes.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
+    assert.equal((await registrar()).status, 404);
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
 
@@ -95,18 +141,21 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     assert.equal((await consultar(cursoVacio, `?despues=${pendiente}`)).status, 400);
     const url = `${base}/api/archivos/cursos/${curso}`;
     assert.equal((await fetch(url)).status, 401);
-    const metodo = await fetch(url, { method: "POST", headers });
+    const metodo = await fetch(url, { method: "PUT", headers });
     assert.equal(metodo.status, 405);
-    assert.equal(metodo.headers.get("allow"), "GET");
+    assert.equal(metodo.headers.get("allow"), "GET, POST");
   });
 
   await t.test("Bloquea cursos, usuarios e instituciones inactivos", async () => {
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
+    assert.equal((await registrar()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await registrar()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await registrar()).status, 403);
   });
 
   await t.test("Oculta los detalles de errores internos", async () => {
@@ -114,5 +163,8 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     const respuesta = await consultar();
     assert.equal(respuesta.status, 503);
     assert.ok(!(await respuesta.text()).includes("detalle privado"));
+    const registro = await registrar();
+    assert.equal(registro.status, 503);
+    assert.ok(!(await registro.text()).includes("detalle privado"));
   });
 });

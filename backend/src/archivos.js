@@ -41,4 +41,39 @@ async function listarArchivos(pool, institucionId, cognitoSub, cursoId, despues 
   });
 }
 
-module.exports = { listarArchivos };
+async function registrarArchivo(pool, institucionId, cognitoSub, cursoId, contenido) {
+  if (typeof cursoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cursoId) ||
+      !contenido || typeof contenido !== "object" || Array.isArray(contenido) ||
+      Object.keys(contenido).some(campo => !["nombre_original", "tipo_contenido", "tamano_bytes"].includes(campo)) ||
+      typeof contenido.nombre_original !== "string" || !contenido.nombre_original.trim() || contenido.nombre_original.length > 255 ||
+      /[\u0000-\u001f\u007f/\\]/.test(contenido.nombre_original) ||
+      typeof contenido.tipo_contenido !== "string" || contenido.tipo_contenido.length > 255 ||
+      !/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(contenido.tipo_contenido) ||
+      !Number.isSafeInteger(contenido.tamano_bytes) || contenido.tamano_bytes <= 0) {
+    throw Object.assign(new Error("Los datos del archivo no son validos."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const actor = await cliente.query(`
+      SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
+      WHERE u.institucion_id = $1 AND u.cognito_sub = $2 AND u.activo AND i.activa FOR UPDATE OF u
+    `, [institucionId, cognitoSub]);
+    const usuarioId = actor.rows[0]?.id;
+    const roles = usuarioId ? (await cliente.query("SELECT rol FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionId, usuarioId])).rows.map(fila => fila.rol) : [];
+    const gestiona = roles.some(rol => ["administradores", "responsables_institucion"].includes(rol));
+    if (!gestiona && !roles.includes("docentes")) throw Object.assign(new Error("No tiene permiso para agregar materiales."), { estado: 403 });
+    const curso = await cliente.query(`
+      SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
+        AND ($3::boolean OR EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
+          AND p.curso_id = c.id AND p.usuario_id = $4 AND p.rol = 'docentes')) FOR UPDATE OF c
+    `, [institucionId, cursoId, gestiona, usuarioId]);
+    if (!curso.rows.length) return null;
+    const resultado = await cliente.query(`
+      INSERT INTO archivos_curso (institucion_id, curso_id, autor_id, nombre_original, tipo_contenido, tamano_bytes)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING id, curso_id, nombre_original, tipo_contenido, tamano_bytes::text AS tamano_bytes, estado, creado_en, disponible_en
+    `, [institucionId, cursoId, usuarioId, contenido.nombre_original.trim(), contenido.tipo_contenido, String(contenido.tamano_bytes)]);
+    return resultado.rows[0];
+  });
+}
+
+module.exports = { listarArchivos, registrarArchivo };
