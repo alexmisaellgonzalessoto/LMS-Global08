@@ -11,8 +11,9 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
   const resultado = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/mi-intento\/resultado$/.exec(ruta);
   const resultadosCurso = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/resultados$/.exec(ruta);
   const edicionPregunta = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/preguntas\/([^/]+)$/.exec(ruta);
-  if (!curso && !pregunta && !publicacion && !intento && !cuestionario && !respuestaIntento && !finalizacion && !resultado && !resultadosCurso && !edicionPregunta) return false;
-  const permitidos = edicionPregunta ? ["PUT", "DELETE"] : resultadosCurso ? ["GET"] : resultado ? ["GET"] : finalizacion ? ["PUT"] : respuestaIntento ? ["PUT"] : cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["GET", "POST"] : ["GET", "POST"];
+  const edicionEvaluacion = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)$/.exec(ruta);
+  if (!curso && !pregunta && !publicacion && !intento && !cuestionario && !respuestaIntento && !finalizacion && !resultado && !resultadosCurso && !edicionPregunta && !edicionEvaluacion) return false;
+  const permitidos = edicionEvaluacion ? ["PUT"] : edicionPregunta ? ["PUT", "DELETE"] : resultadosCurso ? ["GET"] : resultado ? ["GET"] : finalizacion ? ["PUT"] : respuestaIntento ? ["PUT"] : cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["GET", "POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -20,6 +21,13 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (edicionEvaluacion) {
+      const contenido = await leerJson(solicitud);
+      const datos = await servicio.editar(solicitud.tokenAcceso, solicitud.usuario.id, edicionEvaluacion[1], edicionEvaluacion[2], contenido);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { evaluacion: datos } : { mensaje: "Evaluacion o curso no encontrado." }));
+      return true;
+    }
     if (edicionPregunta && solicitud.method === "DELETE") {
       solicitud.resume();
       const datos = await servicio.eliminarPregunta(solicitud.tokenAcceso, solicitud.usuario.id, edicionPregunta[1], edicionPregunta[2], edicionPregunta[3]);
@@ -113,7 +121,7 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio de evaluaciones no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
-      : estado === 409 ? (resultadosCurso ? "Los resultados requieren una evaluacion cerrada." : resultado ? "El resultado requiere un intento finalizado y una evaluacion cerrada." : finalizacion ? "El intento no puede finalizarse antes de la apertura o sin preguntas." : cuestionario || respuestaIntento ? "El intento esta finalizado o fuera del horario permitido." : intento ? "La evaluacion no esta dentro de su horario de disponibilidad." : publicacion ? "La evaluacion requiere preguntas completas y una apertura futura." : "La evaluacion no admite cambios o la posicion de la pregunta ya esta ocupada.")
+      : estado === 409 ? (edicionEvaluacion ? "Solo se editan borradores antes de su apertura." : resultadosCurso ? "Los resultados requieren una evaluacion cerrada." : resultado ? "El resultado requiere un intento finalizado y una evaluacion cerrada." : finalizacion ? "El intento no puede finalizarse antes de la apertura o sin preguntas." : cuestionario || respuestaIntento ? "El intento esta finalizado o fuera del horario permitido." : intento ? "La evaluacion no esta dentro de su horario de disponibilidad." : publicacion ? "La evaluacion requiere preguntas completas y una apertura futura." : "La evaluacion no admite cambios o la posicion de la pregunta ya esta ocupada.")
       : estado === 413 ? "El contenido supera el limite de 4096 bytes."
       : estado === 415 ? "Se requiere contenido JSON." : "No se pudo autorizar el acceso a las evaluaciones." }));
   }
