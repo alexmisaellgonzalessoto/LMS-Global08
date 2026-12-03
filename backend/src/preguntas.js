@@ -1,6 +1,6 @@
 const { conInstitucion } = require("./transacciones");
 
-async function agregarPregunta(pool, institucionId, cognitoSub, cursoId, evaluacionId, contenido) {
+async function guardarPregunta(pool, institucionId, cognitoSub, cursoId, evaluacionId, contenido, preguntaId = null) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if ([cursoId, evaluacionId].some(id => typeof id !== "string" || !uuid.test(id)) ||
       !contenido || typeof contenido !== "object" || Array.isArray(contenido) ||
@@ -25,7 +25,7 @@ async function agregarPregunta(pool, institucionId, cognitoSub, cursoId, evaluac
       const usuarioId = actor.rows[0]?.id;
       const roles = usuarioId ? (await cliente.query("SELECT rol FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionId, usuarioId])).rows.map(fila => fila.rol) : [];
       const gestiona = roles.some(rol => ["administradores", "responsables_institucion"].includes(rol));
-      if (!gestiona && !roles.includes("docentes")) throw Object.assign(new Error("No tiene permiso para crear preguntas."), { estado: 403 });
+      if (!gestiona && !roles.includes("docentes")) throw Object.assign(new Error("No tiene permiso para guardar preguntas."), { estado: 403 });
       const curso = await cliente.query(`
         SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
           AND ($3::boolean OR EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
@@ -34,7 +34,17 @@ async function agregarPregunta(pool, institucionId, cognitoSub, cursoId, evaluac
       if (!curso.rows.length) return null;
       const evaluacion = await cliente.query("SELECT id FROM evaluaciones WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 FOR UPDATE", [institucionId, cursoId, evaluacionId]);
       if (!evaluacion.rows.length) return null;
-      const resultado = await cliente.query(`
+      if (preguntaId) {
+        const existente = await cliente.query("SELECT id FROM preguntas_evaluacion WHERE institucion_id = $1 AND evaluacion_id = $2 AND id = $3 FOR UPDATE", [institucionId, evaluacionId, preguntaId]);
+        if (!existente.rows.length) return null;
+      }
+      const resultado = preguntaId ? await cliente.query(`
+        UPDATE preguntas_evaluacion p SET enunciado = $3, orden = $4, puntaje = $5
+        FROM evaluaciones e WHERE p.institucion_id = $1 AND p.evaluacion_id = $2 AND p.id = $6
+          AND e.institucion_id = p.institucion_id AND e.id = p.evaluacion_id
+          AND NOT e.publicada AND e.abre_en > clock_timestamp()
+        RETURNING p.id, p.enunciado, p.orden, p.puntaje
+      `, [institucionId, evaluacionId, contenido.enunciado.trim(), contenido.orden, contenido.puntaje, preguntaId]) : await cliente.query(`
         INSERT INTO preguntas_evaluacion (institucion_id, evaluacion_id, enunciado, orden, puntaje)
         SELECT $1, $2, $3, $4, $5 FROM evaluaciones
         WHERE institucion_id = $1 AND id = $2 AND NOT publicada AND abre_en > clock_timestamp()
@@ -42,6 +52,7 @@ async function agregarPregunta(pool, institucionId, cognitoSub, cursoId, evaluac
       `, [institucionId, evaluacionId, contenido.enunciado.trim(), contenido.orden, contenido.puntaje]);
       if (!resultado.rows.length) throw Object.assign(new Error("Solo se editan borradores antes de su apertura."), { estado: 409 });
       const pregunta = resultado.rows[0];
+      if (preguntaId) await cliente.query("DELETE FROM opciones_pregunta WHERE institucion_id = $1 AND pregunta_id = $2", [institucionId, preguntaId]);
       const opciones = [];
       for (const [indice, opcion] of contenido.opciones.entries()) {
         const creada = await cliente.query("INSERT INTO opciones_pregunta (institucion_id, pregunta_id, texto, orden, correcta) VALUES ($1, $2, $3, $4, $5) RETURNING id, texto, orden, correcta", [institucionId, pregunta.id, opcion.texto.trim(), indice + 1, opcion.correcta]);
@@ -53,6 +64,17 @@ async function agregarPregunta(pool, institucionId, cognitoSub, cursoId, evaluac
     if (error.code === "23505") throw Object.assign(new Error("La posicion de la pregunta ya esta ocupada."), { estado: 409 });
     throw error;
   }
+}
+
+async function agregarPregunta(pool, institucionId, cognitoSub, cursoId, evaluacionId, contenido) {
+  return guardarPregunta(pool, institucionId, cognitoSub, cursoId, evaluacionId, contenido);
+}
+
+async function editarPregunta(pool, institucionId, cognitoSub, cursoId, evaluacionId, preguntaId, contenido) {
+  if (typeof preguntaId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(preguntaId)) {
+    throw Object.assign(new Error("La pregunta no es valida."), { estado: 400 });
+  }
+  return guardarPregunta(pool, institucionId, cognitoSub, cursoId, evaluacionId, contenido, preguntaId);
 }
 
 async function listarPreguntasDocente(pool, institucionId, cognitoSub, cursoId, evaluacionId, despues = null) {
@@ -99,4 +121,4 @@ async function listarPreguntasDocente(pool, institucionId, cognitoSub, cursoId, 
   });
 }
 
-module.exports = { agregarPregunta, listarPreguntasDocente };
+module.exports = { agregarPregunta, listarPreguntasDocente, editarPregunta };

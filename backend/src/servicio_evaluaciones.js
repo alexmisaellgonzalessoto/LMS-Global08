@@ -2,7 +2,7 @@ const { listarResultadosEvaluacion } = require("./resultados_evaluaciones");
 const { crearPool } = require("./base_datos");
 const { crearResolverInstitucion } = require("./institucion_cognito");
 const { listarEvaluaciones, crearEvaluacion } = require("./evaluaciones");
-const { agregarPregunta, listarPreguntasDocente } = require("./preguntas");
+const { agregarPregunta, listarPreguntasDocente, editarPregunta } = require("./preguntas");
 const { publicarEvaluacion } = require("./publicacion_evaluaciones");
 const { iniciarIntento, consultarPreguntasIntento, guardarRespuestaIntento, finalizarIntento, consultarResultadoIntento } = require("./intentos");
 
@@ -31,6 +31,11 @@ function crearServicioEvaluaciones({ resolverInstitucion = crearResolverInstituc
       const institucionId = await resolverInstitucion(token, usuarioId);
       pool ||= abrirPool();
       return listarPreguntasDocente(pool, institucionId, usuarioId, cursoId, evaluacionId, despues);
+    },
+    async editarPregunta(token, usuarioId, cursoId, evaluacionId, preguntaId, contenido) {
+      const institucionId = await resolverInstitucion(token, usuarioId);
+      pool ||= abrirPool();
+      return editarPregunta(pool, institucionId, usuarioId, cursoId, evaluacionId, preguntaId, contenido);
     },
     async agregarPregunta(token, usuarioId, cursoId, evaluacionId, contenido) {
       const institucionId = await resolverInstitucion(token, usuarioId);

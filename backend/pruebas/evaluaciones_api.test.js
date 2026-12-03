@@ -57,12 +57,14 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido)
   });
   const listarPreguntas = (idEvaluacion = borrador, idCurso = curso, sufijo = "") => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${idEvaluacion}/preguntas${sufijo}`, { headers });
+  let preguntaEditable;
   let evaluacionNueva;
   let evaluacionSinPreguntas;
   const contenidoPregunta = { enunciado: " Cuanto es dos mas dos ", orden: 1, puntaje: 10, opciones: [{ texto: " Cuatro ", correcta: true }, { texto: "Cinco", correcta: false }] };
   const agregar = (contenido = contenidoPregunta, idCurso = curso, idEvaluacion = evaluacionNueva) => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${idEvaluacion}/preguntas`, {
     method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido)
   });
+  const editar = (contenido = contenidoPregunta, idPregunta = preguntaEditable, idEvaluacion = evaluacionNueva, idCurso = curso) => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${idEvaluacion}/preguntas/${idPregunta}`, { method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
   const publicar = (contenido = { publicada: true }, idCurso = curso, idEvaluacion = evaluacionNueva) => fetch(`${base}/api/evaluaciones/cursos/${idCurso}/${idEvaluacion}/publicacion`, {
     method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido)
   });
@@ -213,6 +215,49 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await agregar()).status, 409);
   });
 
+  await t.test("Edita el borrador completo y revierte todos los cambios si falla una opcion", async () => {
+    const antes = (await (await listarPreguntas(evaluacionNueva)).json()).preguntas;
+    preguntaEditable = antes[0].id;
+    const contenido = { enunciado: " Pregunta corregida ", orden: 1, puntaje: 12.5, opciones: [{ texto: "Primera", correcta: false }, { texto: " Segunda ", correcta: true }, { texto: "Tercera", correcta: false }] };
+    for (const rol of ["docentes", "responsables_institucion"]) {
+      identidad = usuarios[rol].cognito_sub;
+      const respuesta = await editar(contenido);
+      assert.equal(respuesta.status, 200);
+      const modificada = (await respuesta.json()).pregunta;
+      assert.equal(modificada.id, preguntaEditable);
+      assert.equal(modificada.enunciado, "Pregunta corregida");
+      assert.equal(modificada.puntaje, 12.5);
+      assert.deepEqual(modificada.opciones.map(opcion => opcion.correcta), [false, true, false]);
+      assert.deepEqual(modificada.opciones.map(opcion => opcion.texto), ["Primera", "Segunda", "Tercera"]);
+    }
+    const estable = await (await listarPreguntas(evaluacionNueva)).json();
+    assert.equal((await editar({ ...contenido, orden: 2 })).status, 409);
+    assert.deepEqual(await (await listarPreguntas(evaluacionNueva)).json(), estable);
+    fallarOpciones = true;
+    opcionesInsertadas = 0;
+    assert.equal((await editar({ ...contenido, enunciado: "No debe guardarse" })).status, 503);
+    fallarOpciones = false;
+    assert.deepEqual(await (await listarPreguntas(evaluacionNueva)).json(), estable);
+    assert.equal((await editar(contenidoPregunta)).status, 200);
+  });
+
+  await t.test("La edicion valida contenido, identidad y pertenencia de la pregunta", async () => {
+    for (const contenido of [null, [], {}, { ...contenidoPregunta, puntaje: 0 }, { ...contenidoPregunta, institucion_id: institucionB }, { ...contenidoPregunta, opciones: [{ texto: "A", correcta: true }, { texto: "B", correcta: true }] }]) assert.equal((await editar(contenido)).status, 400);
+    assert.equal((await editar(contenidoPregunta, "invalido")).status, 400);
+    assert.equal((await editar(contenidoPregunta, pregunta)).status, 404);
+    assert.equal((await editar(contenidoPregunta, preguntaEditable, evaluacionNueva, cursoAjeno)).status, 404);
+    identidad = usuarios.estudiantes.cognito_sub;
+    assert.equal((await editar()).status, 403);
+    identidad = usuarios.docentes.cognito_sub;
+    assert.equal((await editar(contenidoPregunta, preguntaEditable, evaluacionNueva, cursoVacio)).status, 404);
+    const url = `${base}/api/evaluaciones/cursos/${curso}/${evaluacionNueva}/preguntas/${preguntaEditable}`;
+    assert.equal((await fetch(url, { method: "PUT" })).status, 401);
+    const metodo = await fetch(url, { headers });
+    assert.equal(metodo.status, 405);
+    assert.equal(metodo.headers.get("allow"), "PUT");
+    identidad = usuarios.responsables_institucion.cognito_sub;
+  });
+
   await t.test("Valida preguntas, opciones, permisos e identificadores", async () => {
     for (const contenido of [null, [], {}, { ...contenidoPregunta, enunciado: " " }, { ...contenidoPregunta, orden: 0 },
       { ...contenidoPregunta, puntaje: -1 }, { ...contenidoPregunta, puntaje: 1.234 }, { ...contenidoPregunta, institucion_id: institucionB },
@@ -282,6 +327,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await publicar()).status, 403);
     identidad = usuarios.responsables_institucion.cognito_sub;
     assert.equal((await agregar({ ...contenidoPregunta, orden: 3 })).status, 409);
+    assert.equal((await editar()).status, 409);
   });
 
   await t.test("Valida publicacion, referencias y apertura futura", async () => {
@@ -311,6 +357,9 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     await datos.query("UPDATE evaluaciones SET abre_en = clock_timestamp() - interval '1 hour', cierra_en = clock_timestamp() + interval '1 hour' WHERE id = $1", [borrador]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await agregar(contenidoPregunta, curso, borrador)).status, 409);
+    const antes = await (await listarPreguntas(borrador)).json();
+    assert.equal((await editar(contenidoPregunta, antes.preguntas[0].id, borrador)).status, 409);
+    assert.deepEqual(await (await listarPreguntas(borrador)).json(), antes);
   });
 
   await t.test("Una inscripcion ausente o un rol revocado impiden consultar el curso", async () => {
@@ -323,6 +372,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await crear()).status, 404);
     assert.equal((await agregar()).status, 404);
     assert.equal((await listarPreguntas()).status, 404);
+    assert.equal((await editar()).status, 404);
     assert.equal((await publicar()).status, 404);
     identidad = usuarios.docentes.cognito_sub;
     await datos.exec("RESET ROLE");
@@ -332,6 +382,7 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await crear()).status, 404);
     assert.equal((await agregar()).status, 404);
     assert.equal((await listarPreguntas()).status, 404);
+    assert.equal((await editar()).status, 404);
     assert.equal((await publicar()).status, 404);
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
@@ -352,18 +403,21 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
     assert.equal((await crear()).status, 404);
     assert.equal((await agregar()).status, 404);
     assert.equal((await listarPreguntas()).status, 404);
+    assert.equal((await editar()).status, 404);
     assert.equal((await publicar()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
     assert.equal((await crear()).status, 403);
     assert.equal((await agregar()).status, 403);
     assert.equal((await listarPreguntas()).status, 403);
+    assert.equal((await editar()).status, 403);
     assert.equal((await publicar()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
     assert.equal((await crear()).status, 403);
     assert.equal((await agregar()).status, 403);
     assert.equal((await listarPreguntas()).status, 403);
+    assert.equal((await editar()).status, 403);
     assert.equal((await publicar()).status, 403);
   });
 

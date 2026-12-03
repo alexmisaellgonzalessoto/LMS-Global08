@@ -10,8 +10,9 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
   const finalizacion = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/mi-intento\/finalizacion$/.exec(ruta);
   const resultado = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/mi-intento\/resultado$/.exec(ruta);
   const resultadosCurso = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/resultados$/.exec(ruta);
-  if (!curso && !pregunta && !publicacion && !intento && !cuestionario && !respuestaIntento && !finalizacion && !resultado && !resultadosCurso) return false;
-  const permitidos = resultadosCurso ? ["GET"] : resultado ? ["GET"] : finalizacion ? ["PUT"] : respuestaIntento ? ["PUT"] : cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["GET", "POST"] : ["GET", "POST"];
+  const edicionPregunta = /^\/api\/evaluaciones\/cursos\/([^/]+)\/([^/]+)\/preguntas\/([^/]+)$/.exec(ruta);
+  if (!curso && !pregunta && !publicacion && !intento && !cuestionario && !respuestaIntento && !finalizacion && !resultado && !resultadosCurso && !edicionPregunta) return false;
+  const permitidos = edicionPregunta ? ["PUT"] : resultadosCurso ? ["GET"] : resultado ? ["GET"] : finalizacion ? ["PUT"] : respuestaIntento ? ["PUT"] : cuestionario ? ["GET"] : intento ? ["POST"] : publicacion ? ["PUT"] : pregunta ? ["GET", "POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -19,6 +20,13 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (edicionPregunta) {
+      const contenido = await leerJson(solicitud);
+      const datos = await servicio.editarPregunta(solicitud.tokenAcceso, solicitud.usuario.id, edicionPregunta[1], edicionPregunta[2], edicionPregunta[3], contenido);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { pregunta: datos } : { mensaje: "Pregunta, evaluacion o curso no encontrado." }));
+      return true;
+    }
     if (resultadosCurso) {
       const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
       const datos = await servicio.listarResultados(solicitud.tokenAcceso, solicitud.usuario.id, resultadosCurso[1], resultadosCurso[2], cursor);
