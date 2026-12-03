@@ -49,7 +49,7 @@ async function listarTareas(pool, institucionId, cognitoSub, cursoId, despues = 
   });
 }
 
-async function crearTarea(pool, institucionId, cognitoSub, cursoId, contenido) {
+async function guardarTarea(pool, institucionId, cognitoSub, cursoId, contenido, tareaId = null) {
   const limite = interpretarHorario(contenido?.fecha_limite);
   if (typeof cursoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cursoId) ||
       !contenido || typeof contenido !== "object" || Array.isArray(contenido) ||
@@ -68,7 +68,7 @@ async function crearTarea(pool, institucionId, cognitoSub, cursoId, contenido) {
     const roles = usuarioId ? (await cliente.query("SELECT rol FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionId, usuarioId])).rows.map(fila => fila.rol) : [];
     const gestiona = roles.some(rol => ["administradores", "responsables_institucion"].includes(rol));
     if (!gestiona && !roles.includes("docentes")) {
-      throw Object.assign(new Error("No tiene permiso para crear tareas."), { estado: 403 });
+      throw Object.assign(new Error("No tiene permiso para guardar tareas."), { estado: 403 });
     }
     const curso = await cliente.query(`
       SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
@@ -78,11 +78,21 @@ async function crearTarea(pool, institucionId, cognitoSub, cursoId, contenido) {
         )) FOR UPDATE OF c
     `, [institucionId, cursoId, gestiona, usuarioId]);
     if (!curso.rows.length) return null;
-    const resultado = await cliente.query(`
+    if (tareaId) {
+      const existente = await cliente.query("SELECT id FROM tareas WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 FOR UPDATE", [institucionId, cursoId, tareaId]);
+      if (!existente.rows.length) return null;
+    }
+    const resultado = tareaId ? await cliente.query(`
+      UPDATE tareas SET titulo = $4, descripcion = $5, fecha_limite = $6::timestamptz
+      WHERE institucion_id = $1 AND curso_id = $2 AND id = $3
+        AND NOT publicada AND $6::timestamptz > clock_timestamp()
+      RETURNING id, curso_id, titulo, descripcion, fecha_limite, publicada
+    `, [institucionId, cursoId, tareaId, contenido.titulo.trim(), contenido.descripcion?.trim() || "", limite.toISOString()]) : await cliente.query(`
       INSERT INTO tareas (institucion_id, curso_id, autor_id, titulo, descripcion, fecha_limite)
       VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING id, curso_id, titulo, descripcion, fecha_limite, publicada
     `, [institucionId, cursoId, usuarioId, contenido.titulo.trim(), contenido.descripcion?.trim() || "", limite.toISOString()]);
+    if (!resultado.rows.length) throw Object.assign(new Error("Solo se editan borradores con fecha limite futura."), { estado: 409 });
     return resultado.rows[0];
   });
 }
@@ -128,4 +138,15 @@ async function publicarTarea(pool, institucionId, cognitoSub, cursoId, tareaId, 
   });
 }
 
-module.exports = { listarTareas, crearTarea, publicarTarea };
+async function crearTarea(pool, institucionId, cognitoSub, cursoId, contenido) {
+  return guardarTarea(pool, institucionId, cognitoSub, cursoId, contenido);
+}
+
+async function editarTarea(pool, institucionId, cognitoSub, cursoId, tareaId, contenido) {
+  if (typeof tareaId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tareaId)) {
+    throw Object.assign(new Error("La tarea no es valida."), { estado: 400 });
+  }
+  return guardarTarea(pool, institucionId, cognitoSub, cursoId, contenido, tareaId);
+}
+
+module.exports = { listarTareas, crearTarea, publicarTarea, editarTarea };
