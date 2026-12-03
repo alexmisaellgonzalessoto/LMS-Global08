@@ -13,6 +13,7 @@
     "test": "node --test pruebas/*.test.js"
   },
   "dependencies": {
-    "aws-jwt-verify": "5.2.1"
+    "aws-jwt-verify": "5.2.1",
+    "pg": "8.23.1"
   }
 }
