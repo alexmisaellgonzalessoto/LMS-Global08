@@ -45,6 +45,10 @@ test("Las clases se consultan con permisos y paginacion cronologica por curso", 
   const base = `http://127.0.0.1:${servidor.address().port}`;
   const headers = { Authorization: "Bearer prueba", "X-Institucion-Id": institucionB };
   const consultar = (id = curso, sufijo = "") => fetch(`${base}/api/academico/cursos/${id}/clases${sufijo}`, { headers });
+  const horario = { titulo: " Nueva clase ", descripcion: " Tema inicial ", inicio: "2026-12-20T10:00:00-05:00", fin: "2026-12-20T11:00:00-05:00" };
+  const crear = (id = curso, contenido = horario) => fetch(`${base}/api/academico/cursos/${id}/clases`, {
+    method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido)
+  });
 
   await t.test("Pagina cronologicamente sin repetir clases con el mismo horario", async () => {
     const respuesta = await consultar(curso, `?institucion=${institucionB}`);
@@ -58,6 +62,45 @@ test("Las clases se consultan con permisos y paginacion cronologica por curso", 
     assert.equal((await datos.query("SELECT id FROM clases")).rows.length, 0);
   });
 
+  await t.test("Responsables y docentes inscritos crean clases con horario convertido a UTC", async () => {
+    for (const rol of ["responsables_institucion", "docentes"]) {
+      identidad = usuarios[rol].cognito_sub;
+      const respuesta = await crear();
+      assert.equal(respuesta.status, 201);
+      const { clase } = await respuesta.json();
+      assert.equal(clase.curso_id, curso);
+      assert.equal(clase.titulo, "Nueva clase");
+      assert.equal(clase.descripcion, "Tema inicial");
+      assert.equal(clase.inicio, "2026-12-20T15:00:00.000Z");
+      assert.equal(clase.fin, "2026-12-20T16:00:00.000Z");
+    }
+    identidad = usuarios.docentes.cognito_sub;
+    assert.equal((await crear(otroCurso)).status, 404);
+    identidad = usuarios.estudiantes.cognito_sub;
+    assert.equal((await crear()).status, 403);
+    identidad = usuarios.responsables_institucion.cognito_sub;
+    assert.equal((await crear(cursoAjeno)).status, 404);
+  });
+
+  await t.test("Valida contenido, fechas reales, zona horaria y orden del horario", async () => {
+    for (const contenido of [null, [], {}, { ...horario, titulo: " " }, { ...horario, titulo: "x".repeat(201) },
+      { ...horario, descripcion: 7 }, { ...horario, institucion_id: institucionB }, { ...horario, curso_id: otroCurso },
+      { ...horario, inicio: "2026-02-30T10:00:00Z" }, { ...horario, inicio: "2026-12-20T10:00:00" },
+      { ...horario, inicio: "2026-12-20T24:00:00Z" }, { ...horario, inicio: "2026-12-20T10:00:00+14:30" },
+      { ...horario, inicio: "2026-12-20T10:00:00-05:00", fin: "2026-12-20T15:00:00Z" },
+      { ...horario, fin: "2026-12-20T14:00:00Z" }]) {
+      assert.equal((await crear(curso, contenido)).status, 400);
+    }
+    assert.equal((await crear("invalido")).status, 400);
+    assert.equal((await crear(curso, { ...horario, descripcion: "x".repeat(5000) })).status, 413);
+    const url = `${base}/api/academico/cursos/${curso}/clases`;
+    assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{invalido" })).status, 400);
+    assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body: "Clase" })).status, 415);
+    assert.equal((await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(horario) })).status, 401);
+    const valida = await crear(curso, { ...horario, inicio: "2028-02-29T10:00:00Z", fin: "2028-02-29T10:30:00Z" });
+    assert.equal(valida.status, 201);
+  });
+
   await t.test("Docentes y estudiantes necesitan una inscripcion vigente en el curso", async () => {
     for (const rol of ["docentes", "estudiantes"]) {
       identidad = usuarios[rol].cognito_sub;
@@ -68,11 +111,13 @@ test("Las clases se consultan con permisos y paginacion cronologica por curso", 
     await datos.query("UPDATE usuarios_roles SET rol = 'docentes' WHERE usuario_id = $1", [usuarios.estudiantes.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
+    assert.equal((await crear()).status, 404);
     identidad = usuarios.docentes.cognito_sub;
     await datos.exec("RESET ROLE");
     await datos.query("DELETE FROM cursos_participantes WHERE usuario_id = $1", [usuarios.docentes.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
+    assert.equal((await crear()).status, 404);
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
 
@@ -87,18 +132,21 @@ test("Las clases se consultan con permisos y paginacion cronologica por curso", 
     assert.equal((await consultar("invalido")).status, 400);
     assert.equal((await consultar(curso, "?despues=invalido")).status, 400);
     assert.equal((await fetch(`${base}/api/academico/cursos/${curso}/clases`)).status, 401);
-    const respuesta = await fetch(`${base}/api/academico/cursos/${curso}/clases`, { method: "POST", headers });
+    const respuesta = await fetch(`${base}/api/academico/cursos/${curso}/clases`, { method: "PUT", headers });
     assert.equal(respuesta.status, 405);
-    assert.equal(respuesta.headers.get("allow"), "GET");
+    assert.equal(respuesta.headers.get("allow"), "GET, POST");
   });
 
   await t.test("Bloquea cursos, usuarios e instituciones inactivos", async () => {
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
+    assert.equal((await crear()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await crear()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await crear()).status, 403);
   });
 
   await t.test("Los errores internos no aparecen en la respuesta", async () => {

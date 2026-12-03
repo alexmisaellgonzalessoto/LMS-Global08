@@ -4,7 +4,7 @@ async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
   const inscripcion = /^\/api\/academico\/cursos\/([^/]+)\/participantes\/([^/]+)$/.exec(ruta);
   const clases = /^\/api\/academico\/cursos\/([^/]+)\/clases$/.exec(ruta);
   if (!inscripcion && !clases && ruta !== "/api/academico/cursos") return false;
-  const permitidos = inscripcion ? ["PUT", "DELETE"] : clases ? ["GET"] : ["GET", "POST"];
+  const permitidos = inscripcion ? ["PUT", "DELETE"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -13,6 +13,13 @@ async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
   }
   try {
     if (clases) {
+      if (solicitud.method === "POST") {
+        const contenido = await leerJson(solicitud);
+        const clase = await servicio.crearClase(solicitud.tokenAcceso, solicitud.usuario.id, clases[1], contenido);
+        respuesta.writeHead(clase ? 201 : 404);
+        respuesta.end(JSON.stringify(clase ? { clase } : { mensaje: "Curso no encontrado." }));
+        return true;
+      }
       const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
       const datos = await servicio.listarClases(solicitud.tokenAcceso, solicitud.usuario.id, clases[1], cursor);
       respuesta.writeHead(datos ? 200 : 404);
