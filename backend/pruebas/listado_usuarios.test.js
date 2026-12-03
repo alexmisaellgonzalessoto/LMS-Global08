@@ -18,7 +18,7 @@ test("El listado pagina usuarios y comprueba permisos dentro de su institucion",
   await datos.query("INSERT INTO usuarios (institucion_id, cognito_sub, correo, nombre) SELECT $1, gen_random_uuid(), 'usuario' || n || '@a.invalid', 'Usuario ' || n FROM generate_series(1, 55) AS n", [institucionA]);
   const actor = (await datos.query("SELECT id, cognito_sub FROM usuarios ORDER BY id LIMIT 1")).rows[0];
   await datos.query("INSERT INTO usuarios_roles VALUES ($1, $2, 'responsables_institucion')", [institucionA, actor.id]);
-  await datos.query("INSERT INTO usuarios (institucion_id, cognito_sub, correo, nombre) VALUES ($1, gen_random_uuid(), 'privado@b.invalid', 'Usuario B')", [institucionB]);
+  const usuarioB = (await datos.query("INSERT INTO usuarios (institucion_id, cognito_sub, correo, nombre) VALUES ($1, gen_random_uuid(), 'privado@b.invalid', 'Usuario B') RETURNING id", [institucionB])).rows[0].id;
   await datos.exec("SET ROLE lms_aplicacion");
   let identidad = actor.cognito_sub;
   const perfiles = crearServicioPerfiles({
@@ -54,20 +54,47 @@ test("El listado pagina usuarios y comprueba permisos dentro de su institucion",
     assert.equal((await fetch(`${base}/api/usuarios`)).status, 401);
   });
 
+  await t.test("Un responsable consulta el detalle y los roles de su institucion", async () => {
+    const respuesta = await consultar(`/${actor.id}?institucion=${institucionB}`);
+    assert.equal(respuesta.status, 200);
+    const { usuario } = await respuesta.json();
+    assert.equal(usuario.id, actor.id);
+    assert.deepEqual(usuario.roles, ["responsables_institucion"]);
+    assert.equal(usuario.activo, true);
+    assert.ok(!Object.hasOwn(usuario, "cognito_sub"));
+  });
+
+  await t.test("No revela usuarios ajenos ni distingue sus identificadores de los inexistentes", async () => {
+    const ajeno = await consultar(`/${usuarioB}`);
+    const ausente = await consultar("/00000000-0000-4000-8000-000000000099");
+    assert.equal(ajeno.status, 404);
+    assert.equal(ausente.status, 404);
+    assert.deepEqual(await ajeno.json(), await ausente.json());
+    assert.equal((await consultar("/identificador-invalido")).status, 400);
+    assert.equal((await fetch(`${base}/api/usuarios/${actor.id}`)).status, 401);
+    const metodo = await fetch(`${base}/api/usuarios/${actor.id}`, { method: "POST", headers });
+    assert.equal(metodo.status, 405);
+    assert.equal(metodo.headers.get("allow"), "GET");
+  });
+
   await t.test("No confia en grupos del token si el rol guardado no autoriza", async () => {
     await datos.exec("RESET ROLE; UPDATE usuarios_roles SET rol = 'docentes'; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await consultar(`/${actor.id}`)).status, 403);
   });
 
   await t.test("Rechaza usuarios inactivos e identidades de otra institucion", async () => {
     await datos.exec("RESET ROLE; UPDATE usuarios_roles SET rol = 'administradores'; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await consultar(`/${actor.id}`)).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true");
     identidad = (await datos.query("SELECT cognito_sub FROM usuarios WHERE institucion_id = $1", [institucionB])).rows[0].cognito_sub;
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await consultar(`/${actor.id}`)).status, 403);
     identidad = actor.cognito_sub;
     await datos.exec("RESET ROLE; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await consultar(`/${actor.id}`)).status, 403);
   });
 });

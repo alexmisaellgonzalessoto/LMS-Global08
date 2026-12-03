@@ -47,4 +47,33 @@ async function listarUsuarios(pool, institucionId, cognitoSub, despues = null) {
   });
 }
 
-module.exports = { obtenerPerfil, listarUsuarios };
+async function consultarUsuario(pool, institucionId, cognitoSub, usuarioId) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (typeof usuarioId !== "string" || !uuid.test(usuarioId)) {
+    throw Object.assign(new Error("El identificador del usuario no es valido."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const permiso = await cliente.query(`
+      SELECT 1 FROM usuarios u
+      JOIN instituciones i ON i.id = u.institucion_id
+      JOIN usuarios_roles r ON r.institucion_id = u.institucion_id AND r.usuario_id = u.id
+      WHERE u.cognito_sub = $1 AND u.institucion_id = $2 AND u.activo AND i.activa
+        AND r.rol IN ('administradores', 'responsables_institucion') LIMIT 1
+    `, [cognitoSub, institucionId]);
+    if (!permiso.rows.length) {
+      throw Object.assign(new Error("No tiene permiso para consultar usuarios."), { estado: 403 });
+    }
+    const resultado = await cliente.query(`
+      SELECT u.id, u.correo, u.nombre, u.activo,
+        COALESCE(array_agg(r.rol ORDER BY r.rol)
+          FILTER (WHERE r.rol IS NOT NULL), ARRAY[]::varchar[]) AS roles
+      FROM usuarios u
+      LEFT JOIN usuarios_roles r ON r.institucion_id = u.institucion_id AND r.usuario_id = u.id
+      WHERE u.institucion_id = $1 AND u.id = $2
+      GROUP BY u.institucion_id, u.id
+    `, [institucionId, usuarioId]);
+    return resultado.rows[0] || null;
+  });
+}
+
+module.exports = { obtenerPerfil, listarUsuarios, consultarUsuario };

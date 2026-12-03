@@ -1,6 +1,7 @@
 async function atenderUsuarios(solicitud, respuesta, ruta, perfiles) {
   const listado = ruta === "/api/usuarios";
-  if (!listado && ruta !== "/api/usuarios/perfil") {
+  const detalle = ruta !== "/api/usuarios/perfil" && /^\/api\/usuarios\/([^/]+)$/.exec(ruta);
+  if (!listado && !detalle && ruta !== "/api/usuarios/perfil") {
     return false;
   }
 
@@ -15,10 +16,11 @@ async function atenderUsuarios(solicitud, respuesta, ruta, perfiles) {
     const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
     const datos = listado
       ? await perfiles.listar(solicitud.tokenAcceso, solicitud.usuario.id, cursor)
+      : detalle ? await perfiles.consultar(solicitud.tokenAcceso, solicitud.usuario.id, detalle[1])
       : await perfiles.obtener(solicitud.tokenAcceso, solicitud.usuario.id);
     if (!datos) {
-      respuesta.writeHead(403);
-      respuesta.end(JSON.stringify({ mensaje: "El usuario no tiene permiso para realizar esta consulta." }));
+      respuesta.writeHead(detalle ? 404 : 403);
+      respuesta.end(JSON.stringify({ mensaje: detalle ? "Usuario no encontrado." : "El usuario no tiene permiso para realizar esta consulta." }));
       return true;
     }
     respuesta.writeHead(200);
@@ -29,7 +31,7 @@ async function atenderUsuarios(solicitud, respuesta, ruta, perfiles) {
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503
       ? "El servicio de perfiles no esta disponible."
-      : estado === 400 ? "El cursor de paginacion no es valido."
+      : estado === 400 ? "Los parametros de la consulta no son validos."
       : "No se pudo autorizar el acceso al perfil." }));
   }
   return true;
