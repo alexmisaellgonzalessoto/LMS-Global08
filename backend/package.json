@@ -9,6 +9,10 @@
   },
   "scripts": {
     "start": "node src/servidor.js",
-    "comprobar": "node --check src/servidor.js"
+    "comprobar": "node --check src/servidor.js && node --check src/autenticacion.js",
+    "test": "node --test pruebas/*.test.js"
+  },
+  "dependencies": {
+    "aws-jwt-verify": "5.2.1"
   }
 }

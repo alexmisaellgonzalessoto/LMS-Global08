@@ -5,7 +5,10 @@ ENV PORT=3000
 
 WORKDIR /app
 
-COPY --chown=node:node package.json ./
+COPY --chown=node:node package.json package-lock.json ./
+
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
 COPY --chown=node:node src ./src
 
 USER node

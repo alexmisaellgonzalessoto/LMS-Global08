@@ -1,7 +1,8 @@
 const http = require("node:http");
+const { crearVerificador } = require("./autenticacion");
 
-function crearServidor() {
-  return http.createServer((solicitud, respuesta) => {
+function crearServidor({ verificador = crearVerificador() } = {}) {
+  return http.createServer(async (solicitud, respuesta) => {
     respuesta.setHeader("Content-Type", "application/json; charset=utf-8");
     respuesta.setHeader("Cache-Control", "no-store");
 
@@ -14,6 +15,42 @@ function crearServidor() {
         servicio: process.env.SERVICIO || "lms"
       }));
       return;
+    }
+
+    if (ruta === "/api" || ruta.startsWith("/api/")) {
+      const autorizacion = solicitud.headers.authorization || "";
+      const coincidencia = /^Bearer ([^\s]+)$/i.exec(autorizacion);
+
+      if (!coincidencia) {
+        respuesta.setHeader("WWW-Authenticate", "Bearer");
+        respuesta.writeHead(401);
+        respuesta.end(JSON.stringify({ mensaje: "Se requiere un token de acceso." }));
+        return;
+      }
+
+      if (!verificador) {
+        respuesta.writeHead(503);
+        respuesta.end(JSON.stringify({ mensaje: "La autenticacion todavia no esta configurada." }));
+        return;
+      }
+
+      try {
+        const identidad = await verificador.verify(coincidencia[1]);
+
+        if (typeof identidad.sub !== "string" || !identidad.sub) {
+          throw new Error("El token no identifica a un usuario.");
+        }
+
+        solicitud.usuario = {
+          id: identidad.sub,
+          grupos: Array.isArray(identidad["cognito:groups"]) ? identidad["cognito:groups"] : []
+        };
+      } catch {
+        respuesta.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
+        respuesta.writeHead(401);
+        respuesta.end(JSON.stringify({ mensaje: "El token de acceso no es valido." }));
+        return;
+      }
     }
 
     respuesta.writeHead(404);
