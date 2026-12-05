@@ -9,8 +9,9 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
   const cargaAdjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega\/([^/]+)\/carga$/.exec(ruta);
   const confirmacionAdjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega\/([^/]+)\/confirmacion$/.exec(ruta);
   const descargaAdjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega\/([^/]+)\/descarga$/.exec(ruta);
-  if (!curso && !carga && !confirmacion && !descarga && !adjunto && !cargaAdjunto && !confirmacionAdjunto && !descargaAdjunto) return false;
-  const permitidos = descargaAdjunto ? ["GET"] : confirmacionAdjunto ? ["PUT"] : cargaAdjunto ? ["POST"] : adjunto ? ["GET", "POST"] : descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
+  const revisionAdjuntos = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/entregas\/([^/]+)$/.exec(ruta);
+  if (!curso && !carga && !confirmacion && !descarga && !adjunto && !cargaAdjunto && !confirmacionAdjunto && !descargaAdjunto && !revisionAdjuntos) return false;
+  const permitidos = revisionAdjuntos || descargaAdjunto ? ["GET"] : confirmacionAdjunto ? ["PUT"] : cargaAdjunto ? ["POST"] : adjunto ? ["GET", "POST"] : descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -18,6 +19,13 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (revisionAdjuntos) {
+      const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
+      const datos = await servicio.revisarAdjuntos(solicitud.tokenAcceso, solicitud.usuario.id, revisionAdjuntos[1], revisionAdjuntos[2], revisionAdjuntos[3], cursor);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos || { mensaje: "Entrega, tarea o curso no encontrado." }));
+      return true;
+    }
     if (descargaAdjunto) {
       const datos = await servicio.descargarAdjunto(solicitud.tokenAcceso, solicitud.usuario.id, descargaAdjunto[1], descargaAdjunto[2], descargaAdjunto[3]);
       respuesta.writeHead(datos ? 200 : 404);
