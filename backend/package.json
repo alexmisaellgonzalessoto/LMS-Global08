@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node src/servidor.js",
+    "publicar:eventos": "node src/publicar_eventos_tareas.js",
     "comprobar": "node --check src/servidor.js && node --check src/autenticacion.js",
     "test": "node --test pruebas/*.test.js"
   },
