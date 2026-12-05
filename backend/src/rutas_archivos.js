@@ -8,8 +8,9 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
   const adjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega$/.exec(ruta);
   const cargaAdjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega\/([^/]+)\/carga$/.exec(ruta);
   const confirmacionAdjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega\/([^/]+)\/confirmacion$/.exec(ruta);
-  if (!curso && !carga && !confirmacion && !descarga && !adjunto && !cargaAdjunto && !confirmacionAdjunto) return false;
-  const permitidos = confirmacionAdjunto ? ["PUT"] : cargaAdjunto ? ["POST"] : adjunto ? ["GET", "POST"] : descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
+  const descargaAdjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega\/([^/]+)\/descarga$/.exec(ruta);
+  if (!curso && !carga && !confirmacion && !descarga && !adjunto && !cargaAdjunto && !confirmacionAdjunto && !descargaAdjunto) return false;
+  const permitidos = descargaAdjunto ? ["GET"] : confirmacionAdjunto ? ["PUT"] : cargaAdjunto ? ["POST"] : adjunto ? ["GET", "POST"] : descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -17,6 +18,12 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (descargaAdjunto) {
+      const datos = await servicio.descargarAdjunto(solicitud.tokenAcceso, solicitud.usuario.id, descargaAdjunto[1], descargaAdjunto[2], descargaAdjunto[3]);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { descarga: datos } : { mensaje: "Adjunto, entrega o curso no encontrado." }));
+      return true;
+    }
     if (confirmacionAdjunto) {
       const contenido = await leerJson(solicitud);
       const datos = await servicio.confirmarAdjunto(solicitud.tokenAcceso, solicitud.usuario.id, confirmacionAdjunto[1], confirmacionAdjunto[2], confirmacionAdjunto[3], contenido);

@@ -119,4 +119,10 @@ async function listarAdjuntosPropios(pool, institucionId, cognitoSub, cursoId, t
   });
 }
 
-module.exports = { registrarAdjuntoPropio, obtenerAdjuntoParaCarga, confirmarAdjuntoPropio, listarAdjuntosPropios };
+async function obtenerAdjuntoPropioParaDescarga(pool, institucionId, cognitoSub, cursoId, tareaId, archivoId) {
+  return conAdjuntoPropio(pool, institucionId, cognitoSub, cursoId, tareaId, archivoId, {}, async (cliente, archivo) => {
+    return archivo.estado === "disponible" ? archivo : null;
+  });
+}
+
+module.exports = { registrarAdjuntoPropio, obtenerAdjuntoParaCarga, confirmarAdjuntoPropio, listarAdjuntosPropios, obtenerAdjuntoPropioParaDescarga };
