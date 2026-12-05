@@ -123,7 +123,7 @@ async function publicarTarea(pool, institucionId, cognitoSub, cursoId, tareaId, 
         )) FOR UPDATE OF c
     `, [institucionId, cursoId, gestiona, usuarioId]);
     if (!curso.rows.length) return null;
-    const tarea = await cliente.query("SELECT id FROM tareas WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 FOR UPDATE", [institucionId, cursoId, tareaId]);
+    const tarea = await cliente.query("SELECT id, publicada FROM tareas WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 FOR UPDATE", [institucionId, cursoId, tareaId]);
     if (!tarea.rows.length) return null;
     const resultado = await cliente.query(`
       UPDATE tareas SET publicada = true
@@ -133,6 +133,12 @@ async function publicarTarea(pool, institucionId, cognitoSub, cursoId, tareaId, 
     `, [institucionId, cursoId, tareaId]);
     if (!resultado.rows.length) {
       throw Object.assign(new Error("La fecha limite de la tarea ya vencio."), { estado: 409 });
+    }
+    if (!tarea.rows[0].publicada) {
+      await cliente.query(`
+        INSERT INTO eventos_tareas_publicadas (institucion_id, tarea_id) VALUES ($1, $2)
+        ON CONFLICT (institucion_id, tarea_id) DO NOTHING
+      `, [institucionId, tareaId]);
     }
     return resultado.rows[0];
   });

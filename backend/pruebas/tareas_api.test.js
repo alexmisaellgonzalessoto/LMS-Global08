@@ -9,7 +9,7 @@ const { crearServicioTareas } = require("../src/servicio_tareas");
 test("La consulta de tareas respeta instituciones, inscripciones y borradores", async (t) => {
   const datos = new PGlite();
   t.after(() => datos.close());
-  for (const archivo of ["001_instituciones_usuarios.sql", "002_rol_aplicacion.sql", "003_cursos_clases.sql", "004_tareas_entregas.sql"]) {
+  for (const archivo of ["001_instituciones_usuarios.sql", "002_rol_aplicacion.sql", "003_cursos_clases.sql", "004_tareas_entregas.sql", "013_eventos_tareas_publicadas.sql"]) {
     await datos.exec(await fs.readFile(path.join(__dirname, "../migraciones", archivo), "utf8"));
   }
   const institucionA = "00000000-0000-4000-8000-000000000001";
