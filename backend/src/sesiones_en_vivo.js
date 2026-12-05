@@ -86,4 +86,23 @@ async function iniciarSesion(pool, institucionId, cognitoSub, cursoId, claseId, 
   });
 }
 
-module.exports = { consultarSesion, programarSesion, iniciarSesion };
+async function finalizarSesion(pool, institucionId, cognitoSub, cursoId, claseId, contenido) {
+  return conClaseDocente(pool, institucionId, cognitoSub, cursoId, claseId, contenido, async (cliente, usuarioId) => {
+    const propia = await cliente.query(`
+      SELECT id, clase_id, docente_id, estado, creada_en, iniciada_en, finalizada_en
+      FROM sesiones_en_vivo WHERE institucion_id = $1 AND clase_id = $2 AND docente_id = $3 FOR UPDATE
+    `, [institucionId, claseId, usuarioId]);
+    const actual = propia.rows[0];
+    if (!actual) return null;
+    if (actual.estado === 'finalizada') return actual;
+    if (actual.estado !== 'en_curso') throw Object.assign(new Error("La sesion debe iniciarse antes de finalizarla."), { estado: 409 });
+    const sesion = await cliente.query(`
+      UPDATE sesiones_en_vivo SET estado = 'finalizada', finalizada_en = clock_timestamp()
+      WHERE institucion_id = $1 AND id = $2 AND docente_id = $3 AND estado = 'en_curso'
+      RETURNING id, clase_id, docente_id, estado, creada_en, iniciada_en, finalizada_en
+    `, [institucionId, actual.id, usuarioId]);
+    return sesion.rows[0];
+  });
+}
+
+module.exports = { consultarSesion, programarSesion, iniciarSesion, finalizarSesion };

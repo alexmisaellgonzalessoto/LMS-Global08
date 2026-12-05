@@ -1,10 +1,10 @@
 const { leerJson } = require("./lectura_json");
 
 async function atenderSesiones(solicitud, respuesta, ruta, servicio) {
-  const coincidencia = /^\/api\/streaming\/cursos\/([^/]+)\/clases\/([^/]+)\/sesion(\/inicio)?$/.exec(ruta);
+  const coincidencia = /^\/api\/streaming\/cursos\/([^/]+)\/clases\/([^/]+)\/sesion(\/(?:inicio|finalizacion))?$/.exec(ruta);
   if (!coincidencia) return false;
-  const iniciando = Boolean(coincidencia[3]);
-  const permitidos = iniciando ? ["POST"] : ["GET", "POST"];
+  const cambiandoEstado = Boolean(coincidencia[3]);
+  const permitidos = cambiandoEstado ? ["POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -12,8 +12,11 @@ async function atenderSesiones(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
-    if (iniciando) {
-      const sesion = await servicio.iniciar(solicitud.tokenAcceso, solicitud.usuario.id, coincidencia[1], coincidencia[2], await leerJson(solicitud));
+    if (cambiandoEstado) {
+      const contenido = await leerJson(solicitud);
+      const sesion = coincidencia[3] === "/inicio"
+        ? await servicio.iniciar(solicitud.tokenAcceso, solicitud.usuario.id, coincidencia[1], coincidencia[2], contenido)
+        : await servicio.finalizar(solicitud.tokenAcceso, solicitud.usuario.id, coincidencia[1], coincidencia[2], contenido);
       respuesta.writeHead(sesion ? 200 : 404);
       respuesta.end(JSON.stringify(sesion || { mensaje: "Sesion, clase o curso no encontrado." }));
       return true;
