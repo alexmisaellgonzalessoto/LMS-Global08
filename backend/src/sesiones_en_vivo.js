@@ -1,6 +1,6 @@
 const { conInstitucion } = require("./transacciones");
 
-async function consultarSesion(pool, institucionId, cognitoSub, cursoId, claseId) {
+async function conSesionVisible(pool, institucionId, cognitoSub, cursoId, claseId, operacion) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if ([cursoId, claseId].some(id => typeof id !== "string" || !uuid.test(id))) {
     throw Object.assign(new Error("El curso o la clase no es valido."), { estado: 400 });
@@ -24,9 +24,24 @@ async function consultarSesion(pool, institucionId, cognitoSub, cursoId, claseId
     if (!clase.rows.length) return null;
     const sesion = await cliente.query(`
       SELECT id, clase_id, docente_id, estado, creada_en, iniciada_en, finalizada_en
-      FROM sesiones_en_vivo WHERE institucion_id = $1 AND clase_id = $2
+      FROM sesiones_en_vivo WHERE institucion_id = $1 AND clase_id = $2 FOR SHARE
     `, [institucionId, claseId]);
-    return sesion.rows[0] || null;
+    return sesion.rows[0] ? operacion(cliente, sesion.rows[0]) : null;
+  });
+}
+
+async function consultarSesion(pool, institucionId, cognitoSub, cursoId, claseId) {
+  return conSesionVisible(pool, institucionId, cognitoSub, cursoId, claseId, async (cliente, sesion) => sesion);
+}
+
+async function reproducirSesion(pool, institucionId, cognitoSub, cursoId, claseId, reproductor) {
+  return conSesionVisible(pool, institucionId, cognitoSub, cursoId, claseId, async (cliente, sesion) => {
+    if (sesion.estado !== "en_curso") throw Object.assign(new Error("La sesion no esta en curso."), { estado: 409 });
+    const horario = await cliente.query("SELECT id FROM clases WHERE institucion_id = $1 AND id = $2 AND inicio <= clock_timestamp() AND fin > clock_timestamp()", [institucionId, claseId]);
+    if (!horario.rows.length) throw Object.assign(new Error("La clase esta fuera de su horario."), { estado: 409 });
+    const transmision = await cliente.query("SELECT flujo_arn FROM transmisiones_sesiones WHERE institucion_id = $1 AND sesion_id = $2", [institucionId, sesion.id]);
+    if (!transmision.rows.length) throw Object.assign(new Error("La transmision de la sesion no esta preparada."), { estado: 409 });
+    return reproductor.reproducir(transmision.rows[0].flujo_arn);
   });
 }
 
@@ -105,4 +120,4 @@ async function finalizarSesion(pool, institucionId, cognitoSub, cursoId, claseId
   });
 }
 
-module.exports = { consultarSesion, programarSesion, iniciarSesion, finalizarSesion };
+module.exports = { consultarSesion, programarSesion, iniciarSesion, finalizarSesion, reproducirSesion };
