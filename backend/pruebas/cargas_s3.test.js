@@ -43,3 +43,31 @@ test("Rechaza almacenamiento ausente, el bucket de estado y datos de carga inval
   }
   cargas.cerrar();
 });
+
+test("Comprueba los metadatos del objeto mediante HeadObject sin descargarlo", async () => {
+  const solicitudes = [];
+  let respuesta = { ContentLength: 2048, ContentType: "application/pdf" };
+  const cliente = { send: async (comando, opciones) => { solicitudes.push({ comando, opciones }); return respuesta; }, destroy() {} };
+  const cargas = crearCargasS3({ bucket: "materiales-prueba", cliente });
+  assert.equal(await cargas.comprobar(archivo), true);
+  assert.equal(solicitudes[0].comando.constructor.name, "HeadObjectCommand");
+  assert.deepEqual(solicitudes[0].comando.input, { Bucket: "materiales-prueba", Key: archivo.clave_objeto });
+  assert.ok(solicitudes[0].opciones.abortSignal instanceof AbortSignal);
+  for (const datos of [{ ContentLength: 1, ContentType: "application/pdf" }, { ContentLength: 2048, ContentType: "text/plain" }, {}, { ContentLength: 2048.5, ContentType: "application/pdf" }]) {
+    respuesta = datos;
+    await assert.rejects(cargas.comprobar(archivo), error => error.estado === 409);
+  }
+  cargas.cerrar();
+});
+
+test("Distingue objetos ausentes de errores de permisos o conexion", async () => {
+  let error = Object.assign(new Error("No encontrado"), { $metadata: { httpStatusCode: 404 } });
+  const cliente = { send: async () => { throw error; }, destroy() {} };
+  const cargas = crearCargasS3({ bucket: "materiales-prueba", cliente });
+  await assert.rejects(cargas.comprobar(archivo), resultado => resultado.estado === 409);
+  for (const fallo of [Object.assign(new Error("Sin permiso"), { $metadata: { httpStatusCode: 403 } }), new Error("Sin conexion")]) {
+    error = fallo;
+    await assert.rejects(cargas.comprobar(archivo), resultado => resultado === fallo && resultado.estado === undefined);
+  }
+  cargas.cerrar();
+});

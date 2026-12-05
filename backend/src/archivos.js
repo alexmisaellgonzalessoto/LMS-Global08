@@ -76,7 +76,7 @@ async function registrarArchivo(pool, institucionId, cognitoSub, cursoId, conten
   });
 }
 
-async function obtenerArchivoParaCarga(pool, institucionId, cognitoSub, cursoId, archivoId, contenido) {
+async function conArchivoGestionado(pool, institucionId, cognitoSub, cursoId, archivoId, contenido, operacion) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if ([cursoId, archivoId].some(id => typeof id !== "string" || !uuid.test(id)) ||
       !contenido || typeof contenido !== "object" || Array.isArray(contenido) || Object.keys(contenido).length) {
@@ -85,7 +85,7 @@ async function obtenerArchivoParaCarga(pool, institucionId, cognitoSub, cursoId,
   return conInstitucion(pool, institucionId, async cliente => {
     const actor = await cliente.query(`
       SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
-      WHERE u.institucion_id = $1 AND u.cognito_sub = $2 AND u.activo AND i.activa FOR SHARE OF u
+      WHERE u.institucion_id = $1 AND u.cognito_sub = $2 AND u.activo AND i.activa FOR UPDATE OF u
     `, [institucionId, cognitoSub]);
     const usuarioId = actor.rows[0]?.id;
     const roles = usuarioId ? (await cliente.query("SELECT rol FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionId, usuarioId])).rows.map(fila => fila.rol) : [];
@@ -94,18 +94,40 @@ async function obtenerArchivoParaCarga(pool, institucionId, cognitoSub, cursoId,
     const curso = await cliente.query(`
       SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
         AND ($3::boolean OR EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
-          AND p.curso_id = c.id AND p.usuario_id = $4 AND p.rol = 'docentes')) FOR SHARE OF c
+          AND p.curso_id = c.id AND p.usuario_id = $4 AND p.rol = 'docentes')) FOR UPDATE OF c
     `, [institucionId, cursoId, gestiona, usuarioId]);
     if (!curso.rows.length) return null;
     const consulta = await cliente.query(`
-      SELECT id, clave_objeto, tipo_contenido, tamano_bytes::text AS tamano_bytes, estado FROM archivos_curso
-      WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 AND (autor_id = $4 OR $5::boolean) FOR SHARE
+      SELECT id, curso_id, nombre_original, clave_objeto, tipo_contenido, tamano_bytes::text AS tamano_bytes, estado, creado_en, disponible_en FROM archivos_curso
+      WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 AND (autor_id = $4 OR $5::boolean) FOR UPDATE
     `, [institucionId, cursoId, archivoId, usuarioId, gestiona]);
     const archivo = consulta.rows[0];
     if (!archivo) return null;
+    return operacion(cliente, archivo);
+  });
+}
+
+async function obtenerArchivoParaCarga(pool, institucionId, cognitoSub, cursoId, archivoId, contenido) {
+  return conArchivoGestionado(pool, institucionId, cognitoSub, cursoId, archivoId, contenido, async (cliente, archivo) => {
     if (archivo.estado !== "pendiente") throw Object.assign(new Error("El archivo ya esta disponible y no admite otra carga."), { estado: 409 });
     return archivo;
   });
 }
 
-module.exports = { listarArchivos, registrarArchivo, obtenerArchivoParaCarga };
+async function confirmarArchivo(pool, institucionId, cognitoSub, cursoId, archivoId, contenido, comprobar) {
+  return conArchivoGestionado(pool, institucionId, cognitoSub, cursoId, archivoId, contenido, async (cliente, archivo) => {
+    if (archivo.estado === "disponible") {
+      const { clave_objeto, ...publico } = archivo;
+      return publico;
+    }
+    await comprobar(archivo);
+    const resultado = await cliente.query(`
+      UPDATE archivos_curso SET estado = 'disponible', disponible_en = clock_timestamp()
+      WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 AND estado = 'pendiente'
+      RETURNING id, curso_id, nombre_original, tipo_contenido, tamano_bytes::text AS tamano_bytes, estado, creado_en, disponible_en
+    `, [institucionId, cursoId, archivoId]);
+    return resultado.rows[0];
+  });
+}
+
+module.exports = { listarArchivos, registrarArchivo, obtenerArchivoParaCarga, confirmarArchivo };
