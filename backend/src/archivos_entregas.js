@@ -1,12 +1,11 @@
 const { conInstitucion } = require("./transacciones");
 const { validarMetadatosArchivo } = require("./metadatos_archivos");
 
-async function registrarAdjuntoPropio(pool, institucionId, cognitoSub, cursoId, tareaId, contenido) {
+async function conEntregaPropia(pool, institucionId, cognitoSub, cursoId, tareaId, operacion) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if ([cursoId, tareaId].some(id => typeof id !== "string" || !uuid.test(id))) {
     throw Object.assign(new Error("El curso o la tarea no son validos."), { estado: 400 });
   }
-  validarMetadatosArchivo(contenido);
   return conInstitucion(pool, institucionId, async cliente => {
     const actor = await cliente.query(`
       SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
@@ -25,15 +24,45 @@ async function registrarAdjuntoPropio(pool, institucionId, cognitoSub, cursoId, 
     if (!tarea.rows.length) return null;
     const entrega = await cliente.query("SELECT id FROM entregas WHERE institucion_id = $1 AND tarea_id = $2 AND usuario_id = $3 FOR UPDATE", [institucionId, tareaId, usuarioId]);
     if (!entrega.rows.length) return null;
+    return operacion(cliente, usuarioId, entrega.rows[0].id);
+  });
+}
+
+async function registrarAdjuntoPropio(pool, institucionId, cognitoSub, cursoId, tareaId, contenido) {
+  validarMetadatosArchivo(contenido);
+  return conEntregaPropia(pool, institucionId, cognitoSub, cursoId, tareaId, async (cliente, usuarioId, entregaId) => {
     const resultado = await cliente.query(`
       INSERT INTO archivos_entrega (institucion_id, entrega_id, usuario_id, nombre_original, tipo_contenido, tamano_bytes)
       SELECT $1, $2, $3, $4, $5, $6 FROM tareas
       WHERE institucion_id = $1 AND curso_id = $7 AND id = $8 AND publicada AND fecha_limite > clock_timestamp()
       RETURNING id, entrega_id, nombre_original, tipo_contenido, tamano_bytes::text AS tamano_bytes, estado, creado_en, disponible_en
-    `, [institucionId, entrega.rows[0].id, usuarioId, contenido.nombre_original.trim(), contenido.tipo_contenido, String(contenido.tamano_bytes), cursoId, tareaId]);
+    `, [institucionId, entregaId, usuarioId, contenido.nombre_original.trim(), contenido.tipo_contenido, String(contenido.tamano_bytes), cursoId, tareaId]);
     if (!resultado.rows.length) throw Object.assign(new Error("El plazo de entrega ya vencio."), { estado: 409 });
     return resultado.rows[0];
   });
 }
 
-module.exports = { registrarAdjuntoPropio };
+async function obtenerAdjuntoParaCarga(pool, institucionId, cognitoSub, cursoId, tareaId, archivoId, contenido) {
+  if (typeof archivoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(archivoId) ||
+      !contenido || typeof contenido !== "object" || Array.isArray(contenido) || Object.keys(contenido).length) {
+    throw Object.assign(new Error("La solicitud de carga del adjunto no es valida."), { estado: 400 });
+  }
+  return conEntregaPropia(pool, institucionId, cognitoSub, cursoId, tareaId, async (cliente, usuarioId, entregaId) => {
+    const consulta = await cliente.query(`
+      SELECT id, clave_objeto, tipo_contenido, tamano_bytes::text AS tamano_bytes, estado FROM archivos_entrega
+      WHERE institucion_id = $1 AND entrega_id = $2 AND usuario_id = $3 AND id = $4 FOR UPDATE
+    `, [institucionId, entregaId, usuarioId, archivoId]);
+    const archivo = consulta.rows[0];
+    if (!archivo) return null;
+    if (archivo.estado !== "pendiente") throw Object.assign(new Error("El adjunto ya esta disponible."), { estado: 409 });
+    const ventana = await cliente.query(`
+      SELECT LEAST(300, floor(extract(epoch FROM fecha_limite - clock_timestamp())))::integer AS segundos
+      FROM tareas WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 AND publicada
+    `, [institucionId, cursoId, tareaId]);
+    const segundos = ventana.rows[0]?.segundos;
+    if (!Number.isInteger(segundos) || segundos < 1) throw Object.assign(new Error("El plazo ya no permite iniciar la carga."), { estado: 409 });
+    return { ...archivo, vence_en_segundos: segundos };
+  });
+}
+
+module.exports = { registrarAdjuntoPropio, obtenerAdjuntoParaCarga };

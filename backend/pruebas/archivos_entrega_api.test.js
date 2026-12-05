@@ -32,7 +32,10 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
   await datos.exec("SET ROLE lms_aplicacion");
   let identidad = usuarios.alumno.cognito_sub;
   let fallo = false;
+  let falloFirma = false;
+  const firmadas = [];
   const archivos = crearServicioArchivos({
+    cargas: { firmar: async archivo => { firmadas.push(archivo); if (falloFirma) throw new Error("detalle privado de firma"); return { url: "https://cargas.invalid/adjunto", metodo: "PUT", vence_en_segundos: archivo.vence_en_segundos }; } },
     resolverInstitucion: async () => { if (fallo) throw new Error("detalle privado"); return institucionA; },
     abrirPool: () => ({ connect: async () => ({ query: (sql, parametros) => datos.query(sql, parametros), release: () => {} }), end: async () => {} })
   });
@@ -44,6 +47,8 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
   const contenidoArchivo = { nombre_original: " Respuesta.pdf ", tipo_contenido: "application/pdf", tamano_bytes: 4096 };
   const registrar = (contenido = contenidoArchivo, tarea = tareas.abierta, idCurso = curso) => fetch(`${base}/api/archivos/cursos/${idCurso}/tareas/${tarea}/mi-entrega?usuario_id=${usuarios.otro.id}`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
   let archivoPropio;
+  let archivoOtro;
+  const prepararCarga = (idArchivo = archivoPropio.id, contenido = {}, tarea = tareas.abierta, idCurso = curso) => fetch(`${base}/api/archivos/cursos/${idCurso}/tareas/${tarea}/mi-entrega/${idArchivo}/carga`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
 
   await t.test("Registra el archivo pendiente en la entrega propia sin aceptar identidades del cliente", async () => {
     const respuesta = await registrar();
@@ -70,9 +75,62 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
     const respuesta = await registrar();
     assert.equal(respuesta.status, 201);
     const archivo = (await respuesta.json()).archivo;
+    archivoOtro = archivo;
     assert.equal(archivo.entrega_id, entregaOtro);
     assert.notEqual(archivo.id, archivoPropio.id);
     identidad = usuarios.alumno.cognito_sub;
+  });
+
+  await t.test("Firma solo el adjunto propio pendiente y no acepta claves o identidades externas", async () => {
+    const respuesta = await prepararCarga();
+    assert.equal(respuesta.status, 200);
+    assert.equal((await respuesta.json()).carga.vence_en_segundos, 300);
+    const firmado = firmadas[firmadas.length - 1];
+    assert.equal(firmado.id, archivoPropio.id);
+    assert.equal(firmado.clave_objeto, `instituciones/${institucionA}/entregas/${entregas.abierta}/archivos/${archivoPropio.id}`);
+    assert.equal(firmado.tamano_bytes, "4096");
+    assert.equal((await prepararCarga(archivoOtro.id)).status, 404);
+    assert.equal((await prepararCarga(archivoPropio.id, {}, tareas.abierta, cursoAjeno)).status, 404);
+    assert.equal((await prepararCarga("invalido")).status, 400);
+    for (const contenido of [null, [], { clave_objeto: "otra/clave" }, { usuario_id: usuarios.otro.id }]) assert.equal((await prepararCarga(archivoPropio.id, contenido)).status, 400);
+    identidad = usuarios.otro.cognito_sub;
+    assert.equal((await prepararCarga()).status, 404);
+    assert.equal((await prepararCarga(archivoOtro.id)).status, 200);
+    identidad = usuarios.docente.cognito_sub;
+    assert.equal((await prepararCarga()).status, 403);
+    identidad = usuarios.alumno.cognito_sub;
+    const url = `${base}/api/archivos/cursos/${curso}/tareas/${tareas.abierta}/mi-entrega/${archivoPropio.id}/carga`;
+    assert.equal((await fetch(url, { method: "POST" })).status, 401);
+    const metodo = await fetch(url, { headers });
+    assert.equal(metodo.status, 405);
+    assert.equal(metodo.headers.get("allow"), "POST");
+  });
+
+  await t.test("Reduce el vencimiento al tiempo restante y bloquea adjuntos disponibles o tareas cerradas", async () => {
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE tareas SET fecha_limite = clock_timestamp() + interval '60 seconds' WHERE id = $1", [tareas.abierta]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    const carga = (await (await prepararCarga()).json()).carga;
+    assert.ok(carga.vence_en_segundos > 0 && carga.vence_en_segundos <= 60);
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE tareas SET fecha_limite = clock_timestamp() - interval '1 second' WHERE id = $1", [tareas.abierta]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    const cantidad = firmadas.length;
+    assert.equal((await prepararCarga()).status, 409);
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE tareas SET fecha_limite = clock_timestamp() + interval '1 hour' WHERE id = $1", [tareas.abierta]);
+    await datos.query("UPDATE archivos_entrega SET estado = 'disponible', disponible_en = clock_timestamp() WHERE id = $1", [archivoPropio.id]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    assert.equal((await prepararCarga()).status, 409);
+    assert.equal(firmadas.length, cantidad);
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE archivos_entrega SET estado = 'pendiente', disponible_en = NULL WHERE id = $1", [archivoPropio.id]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    falloFirma = true;
+    const fallo = await prepararCarga();
+    assert.equal(fallo.status, 503);
+    assert.ok(!(await fallo.text()).includes("detalle privado"));
+    falloFirma = false;
   });
 
   await t.test("Rechaza borradores, plazos vencidos, cursos ajenos y entregas que aun no existen", async () => {
@@ -101,16 +159,19 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
   await t.test("Exige rol de estudiante e inscripcion vigente", async () => {
     identidad = usuarios.docente.cognito_sub;
     assert.equal((await registrar()).status, 403);
+    assert.equal((await prepararCarga()).status, 403);
     identidad = usuarios.alumno.cognito_sub;
     await datos.exec("RESET ROLE");
     await datos.query("DELETE FROM cursos_participantes WHERE usuario_id = $1", [usuarios.alumno.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await registrar()).status, 404);
+    assert.equal((await prepararCarga()).status, 404);
     await datos.exec("RESET ROLE");
     await datos.query("INSERT INTO cursos_participantes (institucion_id, curso_id, usuario_id, rol) VALUES ($1, $2, $3, 'estudiantes')", [institucionA, curso, usuarios.alumno.id]);
     await datos.query("DELETE FROM usuarios_roles WHERE usuario_id = $1", [usuarios.alumno.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await registrar()).status, 403);
+    assert.equal((await prepararCarga()).status, 403);
     await datos.exec("RESET ROLE");
     await datos.query("INSERT INTO usuarios_roles VALUES ($1, $2, 'estudiantes')", [institucionA, usuarios.alumno.id]);
     await datos.exec("SET ROLE lms_aplicacion");
@@ -119,10 +180,13 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
   await t.test("Bloquea cursos, usuarios e instituciones inactivos", async () => {
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await registrar()).status, 404);
+    assert.equal((await prepararCarga()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await registrar()).status, 403);
+    assert.equal((await prepararCarga()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await registrar()).status, 403);
+    assert.equal((await prepararCarga()).status, 403);
   });
 
   await t.test("Oculta detalles internos cuando falla el servicio", async () => {

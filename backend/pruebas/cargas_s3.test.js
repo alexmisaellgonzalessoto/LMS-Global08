@@ -95,3 +95,24 @@ test("Firma la descarga como adjunto con nombre original, vencimiento y sin soli
     await assert.rejects(cargas.descargar({ ...archivo, nombre_original: nombre }), /nombre del archivo no es valido/);
   }
 });
+
+test("Firma adjuntos de entregas con una duracion reducida y rechaza vencimientos invalidos", async t => {
+  const cliente = new S3Client({
+    region: "us-east-2",
+    credentials: { accessKeyId: "identificador-ficticio", secretAccessKey: "clave-ficticia-para-pruebas" },
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    requestHandler: { handle: async () => { throw new Error("La prueba no debe enviar solicitudes a AWS."); }, destroy() {} }
+  });
+  const cargas = crearCargasS3({ bucket: "materiales-prueba", cliente });
+  t.after(() => cargas.cerrar());
+  const adjunto = { ...archivo, clave_objeto: archivo.clave_objeto.replace("/cursos/", "/entregas/"), vence_en_segundos: 60 };
+  const carga = await cargas.firmar(adjunto);
+  const url = new URL(carga.url);
+  assert.equal(decodeURIComponent(url.pathname), `/${adjunto.clave_objeto}`);
+  assert.equal(carga.vence_en_segundos, 60);
+  assert.equal(url.searchParams.get("X-Amz-Expires"), "60");
+  assert.ok(url.searchParams.get("X-Amz-SignedHeaders").includes("if-none-match"));
+  for (const duracion of [0, -1, 301, 1.5, "60"]) {
+    await assert.rejects(cargas.firmar({ ...adjunto, vence_en_segundos: duracion }), /vencimiento de la carga no es valido/);
+  }
+});

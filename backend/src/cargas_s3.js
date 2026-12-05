@@ -8,7 +8,7 @@ function crearCargasS3({ bucket = process.env.S3_MATERIALES_BUCKET, cliente } = 
       throw new Error("El almacenamiento de materiales no esta configurado.");
     }
     const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-    if (!archivo || !new RegExp(`^instituciones/${uuid}/cursos/${uuid}/archivos/${uuid}$`).test(archivo.clave_objeto) ||
+    if (!archivo || !new RegExp(`^instituciones/${uuid}/(?:cursos/${uuid}|entregas/${uuid})/archivos/${uuid}$`).test(archivo.clave_objeto) ||
         typeof archivo.tipo_contenido !== "string" || !archivo.tipo_contenido ||
         !/^[1-9][0-9]*$/.test(String(archivo.tamano_bytes)) || !Number.isSafeInteger(Number(archivo.tamano_bytes))) {
       throw new Error("Los datos de la carga no son validos.");
@@ -34,6 +34,8 @@ function crearCargasS3({ bucket = process.env.S3_MATERIALES_BUCKET, cliente } = 
     },
     async firmar(archivo) {
       prepararCliente(archivo);
+      const duracion = archivo.vence_en_segundos ?? 300;
+      if (!Number.isInteger(duracion) || duracion < 1 || duracion > 300) throw new Error("El vencimiento de la carga no es valido.");
       const comando = new PutObjectCommand({
         Bucket: bucket,
         Key: archivo.clave_objeto,
@@ -42,10 +44,10 @@ function crearCargasS3({ bucket = process.env.S3_MATERIALES_BUCKET, cliente } = 
         IfNoneMatch: "*"
       });
       const url = await getSignedUrl(s3, comando, {
-        expiresIn: 300,
+        expiresIn: duracion,
         signableHeaders: new Set(["content-type", "content-length", "if-none-match"])
       });
-      return { url, metodo: "PUT", vence_en_segundos: 300, encabezados: {
+      return { url, metodo: "PUT", vence_en_segundos: duracion, encabezados: {
         "Content-Type": archivo.tipo_contenido,
         "Content-Length": String(archivo.tamano_bytes),
         "If-None-Match": "*"
