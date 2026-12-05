@@ -71,3 +71,27 @@ test("Distingue objetos ausentes de errores de permisos o conexion", async () =>
   }
   cargas.cerrar();
 });
+
+test("Firma la descarga como adjunto con nombre original, vencimiento y sin solicitudes a AWS", async t => {
+  const cliente = new S3Client({
+    region: "us-east-2",
+    credentials: { accessKeyId: "identificador-ficticio", secretAccessKey: "clave-ficticia-para-pruebas" },
+    requestHandler: { handle: async () => { throw new Error("La prueba no debe enviar solicitudes a AWS."); }, destroy() {} }
+  });
+  const cargas = crearCargasS3({ bucket: "materiales-prueba", cliente });
+  t.after(() => cargas.cerrar());
+  const descarga = await cargas.descargar({ ...archivo, nombre_original: "Guía 'Juan' (1).pdf" });
+  assert.equal(descarga.metodo, "GET");
+  assert.equal(descarga.vence_en_segundos, 300);
+  const url = new URL(descarga.url);
+  assert.equal(url.hostname, "materiales-prueba.s3.us-east-2.amazonaws.com");
+  assert.equal(decodeURIComponent(url.pathname), `/${archivo.clave_objeto}`);
+  assert.equal(url.searchParams.get("X-Amz-Expires"), "300");
+  assert.equal(url.searchParams.get("response-content-type"), "application/octet-stream");
+  assert.equal(url.searchParams.get("response-cache-control"), "private, no-store");
+  assert.equal(url.searchParams.get("response-content-disposition"), "attachment; filename=\"archivo\"; filename*=UTF-8''Gu%C3%ADa%20%27Juan%27%20%281%29.pdf");
+  assert.ok(url.searchParams.get("X-Amz-Signature"));
+  for (const nombre of ["", " ", "archivo\r\nOtro: valor.pdf", "x".repeat(256)]) {
+    await assert.rejects(cargas.descargar({ ...archivo, nombre_original: nombre }), /nombre del archivo no es valido/);
+  }
+});

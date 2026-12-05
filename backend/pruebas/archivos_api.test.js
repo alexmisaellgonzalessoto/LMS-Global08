@@ -33,12 +33,14 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
   let identidad = usuarios.estudiantes.cognito_sub;
   let fallo = false;
   let falloFirma = false;
+  let falloDescarga = false;
+  const descargadas = [];
   let errorComprobacion = null;
   let fallarConfirmacion = false;
   const comprobadas = [];
   const firmadas = [];
   const archivos = crearServicioArchivos({
-    cargas: { comprobar: async archivo => { comprobadas.push(archivo); if (errorComprobacion) throw errorComprobacion; return true; }, firmar: async archivo => { firmadas.push(archivo); if (falloFirma) throw new Error("detalle privado de firma"); return { url: "https://cargas.invalid/subida-temporal", metodo: "PUT", vence_en_segundos: 300 }; } },
+    cargas: { descargar: async archivo => { descargadas.push(archivo); if (falloDescarga) throw new Error("detalle privado de descarga"); return { url: "https://descargas.invalid/material-temporal", metodo: "GET", vence_en_segundos: 300 }; }, comprobar: async archivo => { comprobadas.push(archivo); if (errorComprobacion) throw errorComprobacion; return true; }, firmar: async archivo => { firmadas.push(archivo); if (falloFirma) throw new Error("detalle privado de firma"); return { url: "https://cargas.invalid/subida-temporal", metodo: "PUT", vence_en_segundos: 300 }; } },
     resolverInstitucion: async () => { if (fallo) throw new Error("detalle privado"); return institucionA; },
     abrirPool: () => ({ connect: async () => ({ query: (sql, parametros) => { if (fallarConfirmacion && sql.includes("UPDATE archivos_curso SET estado")) throw new Error("detalle privado de confirmacion"); return datos.query(sql, parametros); }, release: () => {} }), end: async () => {} })
   });
@@ -51,6 +53,7 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
   const registrar = (contenido = contenidoArchivo, id = curso) => fetch(`${base}/api/archivos/cursos/${id}`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
   const prepararCarga = (idArchivo = pendiente, contenido = {}, idCurso = curso) => fetch(`${base}/api/archivos/cursos/${idCurso}/${idArchivo}/carga`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
   const confirmar = (idArchivo = pendiente, contenido = {}, idCurso = curso) => fetch(`${base}/api/archivos/cursos/${idCurso}/${idArchivo}/confirmacion`, { method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
+  const descargar = (idArchivo = esperados[0], idCurso = curso, sufijo = "") => fetch(`${base}/api/archivos/cursos/${idCurso}/${idArchivo}/descarga${sufijo}`, { headers });
   const consultar = (id = curso, sufijo = "") => fetch(`${base}/api/archivos/cursos/${id}${sufijo}`, { headers });
 
   await t.test("El estudiante pagina solo materiales disponibles sin exponer claves de S3", async () => {
@@ -110,6 +113,7 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     assert.equal(a.archivos.length + b.archivos.length, 55);
     assert.equal((await registrar()).status, 403);
     assert.equal((await prepararCarga()).status, 403);
+    assert.equal((await descargar()).status, 200);
     assert.equal((await confirmar()).status, 403);
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
@@ -126,6 +130,42 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body: "archivo" })).status, 415);
     assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{invalido" })).status, 400);
     assert.equal((await registrar({ ...contenidoArchivo, nombre_original: "x".repeat(5000) })).status, 413);
+  });
+
+  await t.test("Estudiantes inscritos, docentes y responsables descargan solo materiales disponibles", async () => {
+    for (const rol of ["estudiantes", "docentes", "responsables_institucion"]) {
+      identidad = usuarios[rol].cognito_sub;
+      const respuesta = await descargar(esperados[0], curso, "?clave_objeto=otro/archivo&institucion_id=ajena");
+      assert.equal(respuesta.status, 200);
+      assert.equal(respuesta.headers.get("cache-control"), "no-store");
+      const dato = (await respuesta.json()).descarga;
+      assert.equal(dato.metodo, "GET");
+      assert.equal(dato.vence_en_segundos, 300);
+      const archivo = descargadas[descargadas.length - 1];
+      assert.equal(archivo.id, esperados[0]);
+      assert.equal(archivo.clave_objeto, `instituciones/${institucionA}/cursos/${curso}/archivos/${esperados[0]}`);
+      assert.equal((await descargar(pendiente)).status, 404);
+    }
+    const cantidad = descargadas.length;
+    assert.equal((await descargar(esperados[0], cursoAjeno)).status, 404);
+    assert.equal((await descargar(esperados[0], cursoVacio)).status, 404);
+    assert.equal((await descargar("00000000-0000-4000-8000-000000000099")).status, 404);
+    assert.equal((await descargar("invalido")).status, 400);
+    assert.equal((await descargar(esperados[0], "invalido")).status, 400);
+    assert.equal(descargadas.length, cantidad);
+    const url = `${base}/api/archivos/cursos/${curso}/${esperados[0]}/descarga`;
+    assert.equal((await fetch(url)).status, 401);
+    const metodo = await fetch(url, { method: "POST", headers });
+    assert.equal(metodo.status, 405);
+    assert.equal(metodo.headers.get("allow"), "GET");
+  });
+
+  await t.test("Un fallo al preparar la descarga no revela detalles del almacenamiento", async () => {
+    falloDescarga = true;
+    const respuesta = await descargar();
+    assert.equal(respuesta.status, 503);
+    assert.ok(!(await respuesta.text()).includes("detalle privado"));
+    falloDescarga = false;
   });
 
   await t.test("Prepara la carga pendiente con metadatos de la base y permiso sobre el curso", async () => {
@@ -148,6 +188,7 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     for (const contenido of [null, [], { clave_objeto: "otra/clave" }, { tamano_bytes: 1 }, { bucket: "otro" }]) assert.equal((await prepararCarga(pendiente, contenido)).status, 400);
     identidad = usuarios.estudiantes.cognito_sub;
     assert.equal((await prepararCarga()).status, 403);
+    assert.equal((await descargar()).status, 200);
     assert.equal((await confirmar()).status, 403);
     await datos.exec("RESET ROLE");
     const otro = (await datos.query("INSERT INTO usuarios (institucion_id, cognito_sub, correo, nombre) VALUES ($1, gen_random_uuid(), 'otro@a.invalid', 'Otro docente') RETURNING id, cognito_sub", [institucionA])).rows[0];
@@ -156,6 +197,7 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     await datos.exec("SET ROLE lms_aplicacion");
     identidad = otro.cognito_sub;
     assert.equal((await prepararCarga()).status, 404);
+    assert.equal((await descargar()).status, 200);
     assert.equal((await confirmar()).status, 404);
     assert.equal(firmadas.length, cantidad);
     identidad = usuarios.responsables_institucion.cognito_sub;
@@ -224,6 +266,7 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     const a = await (await consultar()).json();
     const b = await (await consultar(curso, `?despues=${a.siguiente}`)).json();
     assert.ok([...a.archivos, ...b.archivos].some(fila => fila.id === pendiente && fila.estado === "disponible"));
+    assert.equal((await descargar(pendiente)).status, 200);
     const url = `${base}/api/archivos/cursos/${curso}/${pendiente}/confirmacion`;
     assert.equal((await fetch(url, { method: "PUT" })).status, 401);
     const metodo = await fetch(url, { headers });
@@ -241,6 +284,7 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     assert.equal((await consultar()).status, 404);
     assert.equal((await registrar()).status, 404);
     assert.equal((await prepararCarga()).status, 404);
+    assert.equal((await descargar()).status, 404);
     assert.equal((await confirmar()).status, 404);
     identidad = usuarios.docentes.cognito_sub;
     await datos.exec("RESET ROLE");
@@ -249,6 +293,7 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     assert.equal((await consultar()).status, 404);
     assert.equal((await registrar()).status, 404);
     assert.equal((await prepararCarga()).status, 404);
+    assert.equal((await descargar()).status, 404);
     assert.equal((await confirmar()).status, 404);
     identidad = usuarios.responsables_institucion.cognito_sub;
   });
@@ -269,16 +314,19 @@ test("El listado de materiales respeta inscripciones, instituciones y cargas pen
     assert.equal((await consultar()).status, 404);
     assert.equal((await registrar()).status, 404);
     assert.equal((await prepararCarga()).status, 404);
+    assert.equal((await descargar()).status, 404);
     assert.equal((await confirmar()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
     assert.equal((await registrar()).status, 403);
     assert.equal((await prepararCarga()).status, 403);
+    assert.equal((await descargar()).status, 403);
     assert.equal((await confirmar()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
     assert.equal((await registrar()).status, 403);
     assert.equal((await prepararCarga()).status, 403);
+    assert.equal((await descargar()).status, 403);
     assert.equal((await confirmar()).status, 403);
   });
 

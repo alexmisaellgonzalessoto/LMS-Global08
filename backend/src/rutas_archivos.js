@@ -4,8 +4,9 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
   const curso = /^\/api\/archivos\/cursos\/([^/]+)$/.exec(ruta);
   const carga = /^\/api\/archivos\/cursos\/([^/]+)\/([^/]+)\/carga$/.exec(ruta);
   const confirmacion = /^\/api\/archivos\/cursos\/([^/]+)\/([^/]+)\/confirmacion$/.exec(ruta);
-  if (!curso && !carga && !confirmacion) return false;
-  const permitidos = confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
+  const descarga = /^\/api\/archivos\/cursos\/([^/]+)\/([^/]+)\/descarga$/.exec(ruta);
+  if (!curso && !carga && !confirmacion && !descarga) return false;
+  const permitidos = descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -13,6 +14,12 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (descarga) {
+      const datos = await servicio.descargar(solicitud.tokenAcceso, solicitud.usuario.id, descarga[1], descarga[2]);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { descarga: datos } : { mensaje: "Archivo o curso no encontrado." }));
+      return true;
+    }
     if (confirmacion) {
       const contenido = await leerJson(solicitud);
       const datos = await servicio.confirmar(solicitud.tokenAcceso, solicitud.usuario.id, confirmacion[1], confirmacion[2], contenido);

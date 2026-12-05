@@ -1,4 +1,4 @@
-const { S3Client, PutObjectCommand, HeadObjectCommand } = require("@aws-sdk/client-s3");
+const { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
 
 function crearCargasS3({ bucket = process.env.S3_MATERIALES_BUCKET, cliente } = {}) {
@@ -16,6 +16,22 @@ function crearCargasS3({ bucket = process.env.S3_MATERIALES_BUCKET, cliente } = 
     s3 ||= new S3Client({ region: "us-east-2", requestChecksumCalculation: "WHEN_REQUIRED" });
   }
   return {
+    async descargar(archivo) {
+      prepararCliente(archivo);
+      if (typeof archivo.nombre_original !== "string" || !archivo.nombre_original.trim() || archivo.nombre_original.length > 255 || /[\u0000-\u001f\u007f]/.test(archivo.nombre_original)) {
+        throw new Error("El nombre del archivo no es valido.");
+      }
+      const nombre = encodeURIComponent(archivo.nombre_original).replace(/['()*]/g, caracter => `%${caracter.charCodeAt(0).toString(16).toUpperCase()}`);
+      const comando = new GetObjectCommand({
+        Bucket: bucket,
+        Key: archivo.clave_objeto,
+        ResponseContentDisposition: `attachment; filename="archivo"; filename*=UTF-8''${nombre}`,
+        ResponseContentType: "application/octet-stream",
+        ResponseCacheControl: "private, no-store"
+      });
+      const url = await getSignedUrl(s3, comando, { expiresIn: 300 });
+      return { url, metodo: "GET", vence_en_segundos: 300 };
+    },
     async firmar(archivo) {
       prepararCliente(archivo);
       const comando = new PutObjectCommand({
