@@ -42,18 +42,24 @@ async function registrarAdjuntoPropio(pool, institucionId, cognitoSub, cursoId, 
   });
 }
 
-async function obtenerAdjuntoParaCarga(pool, institucionId, cognitoSub, cursoId, tareaId, archivoId, contenido) {
+async function conAdjuntoPropio(pool, institucionId, cognitoSub, cursoId, tareaId, archivoId, contenido, operacion) {
   if (typeof archivoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(archivoId) ||
       !contenido || typeof contenido !== "object" || Array.isArray(contenido) || Object.keys(contenido).length) {
     throw Object.assign(new Error("La solicitud de carga del adjunto no es valida."), { estado: 400 });
   }
   return conEntregaPropia(pool, institucionId, cognitoSub, cursoId, tareaId, async (cliente, usuarioId, entregaId) => {
     const consulta = await cliente.query(`
-      SELECT id, clave_objeto, tipo_contenido, tamano_bytes::text AS tamano_bytes, estado FROM archivos_entrega
+      SELECT id, entrega_id, nombre_original, clave_objeto, tipo_contenido, tamano_bytes::text AS tamano_bytes, estado, creado_en, disponible_en FROM archivos_entrega
       WHERE institucion_id = $1 AND entrega_id = $2 AND usuario_id = $3 AND id = $4 FOR UPDATE
     `, [institucionId, entregaId, usuarioId, archivoId]);
     const archivo = consulta.rows[0];
     if (!archivo) return null;
+    return operacion(cliente, archivo);
+  });
+}
+
+async function obtenerAdjuntoParaCarga(pool, institucionId, cognitoSub, cursoId, tareaId, archivoId, contenido) {
+  return conAdjuntoPropio(pool, institucionId, cognitoSub, cursoId, tareaId, archivoId, contenido, async (cliente, archivo) => {
     if (archivo.estado !== "pendiente") throw Object.assign(new Error("El adjunto ya esta disponible."), { estado: 409 });
     const ventana = await cliente.query(`
       SELECT LEAST(300, floor(extract(epoch FROM fecha_limite - clock_timestamp())))::integer AS segundos
@@ -65,4 +71,30 @@ async function obtenerAdjuntoParaCarga(pool, institucionId, cognitoSub, cursoId,
   });
 }
 
-module.exports = { registrarAdjuntoPropio, obtenerAdjuntoParaCarga };
+async function confirmarAdjuntoPropio(pool, institucionId, cognitoSub, cursoId, tareaId, archivoId, contenido, comprobar) {
+  return conAdjuntoPropio(pool, institucionId, cognitoSub, cursoId, tareaId, archivoId, contenido, async (cliente, archivo) => {
+    if (archivo.estado === "disponible") {
+      const { clave_objeto, ...publico } = archivo;
+      return publico;
+    }
+    const ventana = await cliente.query("SELECT 1 FROM tareas WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 AND publicada AND fecha_limite > clock_timestamp()", [institucionId, cursoId, tareaId]);
+    if (!ventana.rows.length) throw Object.assign(new Error("El plazo de entrega ya vencio."), { estado: 409 });
+    await comprobar(archivo);
+    const resultado = await cliente.query(`
+      UPDATE archivos_entrega a SET estado = 'disponible', disponible_en = clock_timestamp()
+      FROM tareas t WHERE a.institucion_id = $1 AND a.id = $2 AND a.entrega_id = $4 AND a.estado = 'pendiente'
+        AND t.institucion_id = a.institucion_id AND t.id = $3 AND t.curso_id = $5
+        AND t.publicada AND t.fecha_limite > clock_timestamp()
+      RETURNING a.id, a.entrega_id, a.nombre_original, a.tipo_contenido, a.tamano_bytes::text AS tamano_bytes, a.estado, a.creado_en, a.disponible_en
+    `, [institucionId, archivoId, tareaId, archivo.entrega_id, cursoId]);
+    if (!resultado.rows.length) throw Object.assign(new Error("El plazo vencio antes de confirmar la carga."), { estado: 409 });
+    await cliente.query(`
+      UPDATE entregas e SET entregada_en = a.disponible_en FROM archivos_entrega a
+      WHERE e.institucion_id = $1 AND e.id = $2 AND a.institucion_id = e.institucion_id
+        AND a.id = $3 AND a.entrega_id = e.id
+    `, [institucionId, archivo.entrega_id, archivoId]);
+    return resultado.rows[0];
+  });
+}
+
+module.exports = { registrarAdjuntoPropio, obtenerAdjuntoParaCarga, confirmarAdjuntoPropio };
