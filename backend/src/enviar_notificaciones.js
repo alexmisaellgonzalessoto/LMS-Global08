@@ -18,7 +18,7 @@ async function ejecutarEnvioNotificaciones({
   let fallo;
   try {
     publicador = crearPublicador();
-    pool = abrirPool();
+    pool = await abrirPool();
     resultado = await enviarNotificacionesPendientes(pool, institucionId, publicador, limite);
   } catch (error) {
     fallo = error;
