@@ -9,7 +9,7 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
   const cargaAdjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega\/([^/]+)\/carga$/.exec(ruta);
   const confirmacionAdjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega\/([^/]+)\/confirmacion$/.exec(ruta);
   if (!curso && !carga && !confirmacion && !descarga && !adjunto && !cargaAdjunto && !confirmacionAdjunto) return false;
-  const permitidos = confirmacionAdjunto ? ["PUT"] : cargaAdjunto || adjunto ? ["POST"] : descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
+  const permitidos = confirmacionAdjunto ? ["PUT"] : cargaAdjunto ? ["POST"] : adjunto ? ["GET", "POST"] : descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -32,6 +32,13 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
       return true;
     }
     if (adjunto) {
+      if (solicitud.method === "GET") {
+        const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
+        const datos = await servicio.listarAdjuntos(solicitud.tokenAcceso, solicitud.usuario.id, adjunto[1], adjunto[2], cursor);
+        respuesta.writeHead(datos ? 200 : 404);
+        respuesta.end(JSON.stringify(datos || { mensaje: "Entrega, tarea o curso no encontrado." }));
+        return true;
+      }
       const contenido = await leerJson(solicitud);
       const datos = await servicio.registrarAdjunto(solicitud.tokenAcceso, solicitud.usuario.id, adjunto[1], adjunto[2], contenido);
       respuesta.writeHead(datos ? 201 : 404);

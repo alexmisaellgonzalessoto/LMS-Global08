@@ -52,6 +52,7 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
   const registrar = (contenido = contenidoArchivo, tarea = tareas.abierta, idCurso = curso) => fetch(`${base}/api/archivos/cursos/${idCurso}/tareas/${tarea}/mi-entrega?usuario_id=${usuarios.otro.id}`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
   let archivoPropio;
   let archivoOtro;
+  const listar = (tarea = tareas.abierta, idCurso = curso, sufijo = "") => fetch(`${base}/api/archivos/cursos/${idCurso}/tareas/${tarea}/mi-entrega${sufijo}`, { headers });
   const confirmar = (idArchivo = archivoPropio.id, contenido = {}, tarea = tareas.abierta, idCurso = curso) => fetch(`${base}/api/archivos/cursos/${idCurso}/tareas/${tarea}/mi-entrega/${idArchivo}/confirmacion`, { method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
   const prepararCarga = (idArchivo = archivoPropio.id, contenido = {}, tarea = tareas.abierta, idCurso = curso) => fetch(`${base}/api/archivos/cursos/${idCurso}/tareas/${tarea}/mi-entrega/${idArchivo}/carga`, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
 
@@ -228,15 +229,65 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
     await datos.exec("SET ROLE lms_aplicacion");
   });
 
+  await t.test("Pagina los adjuntos propios con sus estados y conserva la precision del cursor", async () => {
+    await datos.exec("RESET ROLE");
+    await datos.query(`INSERT INTO archivos_entrega (institucion_id, entrega_id, usuario_id, nombre_original, tipo_contenido, tamano_bytes, estado, creado_en, disponible_en)
+      SELECT $1, $2, $3, 'Adjunto ' || n || '.pdf', 'application/pdf', 1024,
+        CASE WHEN n % 2 = 0 THEN 'disponible' ELSE 'pendiente' END,
+        '2026-12-01T15:00:00.123456Z'::timestamptz + (n / 3) * interval '1 second',
+        CASE WHEN n % 2 = 0 THEN clock_timestamp() ELSE NULL END FROM generate_series(1, 54) n`,
+      [institucionA, entregas.abierta, usuarios.alumno.id]);
+    const esperados = (await datos.query("SELECT id FROM archivos_entrega WHERE entrega_id = $1 ORDER BY creado_en, id", [entregas.abierta])).rows.map(fila => fila.id);
+    await datos.exec("SET ROLE lms_aplicacion");
+    const respuesta = await listar(tareas.abierta, curso, `?usuario_id=${usuarios.otro.id}`);
+    assert.equal(respuesta.status, 200);
+    const a = await respuesta.json();
+    const b = await (await listar(tareas.abierta, curso, `?despues=${a.siguiente}`)).json();
+    assert.equal(a.archivos.length, 50);
+    assert.equal(b.archivos.length, 5);
+    assert.equal(b.siguiente, null);
+    const todas = [...a.archivos, ...b.archivos];
+    assert.deepEqual(todas.map(fila => fila.id), esperados);
+    assert.equal(new Set(todas.map(fila => fila.id)).size, 55);
+    assert.ok(todas.some(fila => fila.estado === "pendiente"));
+    assert.ok(todas.some(fila => fila.estado === "disponible"));
+    for (const fila of todas) assert.deepEqual(Object.keys(fila).sort(), ["creado_en", "disponible_en", "estado", "id", "nombre_original", "tamano_bytes", "tipo_contenido"]);
+    identidad = usuarios.otro.cognito_sub;
+    const otros = await (await listar()).json();
+    assert.equal(otros.archivos.length, 1);
+    assert.equal(otros.archivos[0].id, archivoOtro.id);
+    identidad = usuarios.alumno.cognito_sub;
+  });
+
+  await t.test("Consulta despues del cierre y rechaza cursores de otra entrega o referencias ajenas", async () => {
+    assert.equal((await listar(tareas.abierta, curso, `?despues=${archivoOtro.id}`)).status, 400);
+    assert.equal((await listar(tareas.abierta, curso, "?despues=invalido")).status, 400);
+    assert.equal((await listar("invalido")).status, 400);
+    assert.equal((await listar(tareas.abierta, "invalido")).status, 400);
+    assert.equal((await listar(tareas.abierta, cursoAjeno)).status, 404);
+    assert.equal((await listar(tareas.borrador)).status, 404);
+    assert.equal((await listar(tareas.sinentrega)).status, 404);
+    assert.deepEqual(await (await listar(tareas.vencida)).json(), { archivos: [], siguiente: null });
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE tareas SET fecha_limite = clock_timestamp() - interval '1 second' WHERE id = $1", [tareas.abierta]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    assert.equal((await listar()).status, 200);
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE tareas SET fecha_limite = clock_timestamp() + interval '1 hour' WHERE id = $1", [tareas.abierta]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    const url = `${base}/api/archivos/cursos/${curso}/tareas/${tareas.abierta}/mi-entrega`;
+    assert.equal((await fetch(url)).status, 401);
+  });
+
   await t.test("Valida metadatos, campos protegidos, identificadores y solicitudes HTTP", async () => {
     for (const contenido of [null, [], {}, { ...contenidoArchivo, usuario_id: usuarios.otro.id }, { ...contenidoArchivo, entrega_id: entregaOtro }, { ...contenidoArchivo, estado: "disponible" }, { ...contenidoArchivo, clave_objeto: "otra/clave" }, { ...contenidoArchivo, tamano_bytes: 0 }, { ...contenidoArchivo, nombre_original: "carpeta/archivo.pdf" }]) assert.equal((await registrar(contenido)).status, 400);
     assert.equal((await registrar(contenidoArchivo, "invalido")).status, 400);
     assert.equal((await registrar(contenidoArchivo, tareas.abierta, "invalido")).status, 400);
     const url = `${base}/api/archivos/cursos/${curso}/tareas/${tareas.abierta}/mi-entrega`;
     assert.equal((await fetch(url, { method: "POST" })).status, 401);
-    const metodo = await fetch(url, { headers });
+    const metodo = await fetch(url, { method: "DELETE", headers });
     assert.equal(metodo.status, 405);
-    assert.equal(metodo.headers.get("allow"), "POST");
+    assert.equal(metodo.headers.get("allow"), "GET, POST");
     assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body: "archivo" })).status, 415);
     assert.equal((await registrar({ ...contenidoArchivo, nombre_original: "x".repeat(5000) })).status, 413);
   });
@@ -244,6 +295,7 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
   await t.test("Exige rol de estudiante e inscripcion vigente", async () => {
     identidad = usuarios.docente.cognito_sub;
     assert.equal((await registrar()).status, 403);
+    assert.equal((await listar()).status, 403);
     assert.equal((await prepararCarga()).status, 403);
     assert.equal((await confirmar()).status, 403);
     identidad = usuarios.alumno.cognito_sub;
@@ -251,6 +303,7 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
     await datos.query("DELETE FROM cursos_participantes WHERE usuario_id = $1", [usuarios.alumno.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await registrar()).status, 404);
+    assert.equal((await listar()).status, 404);
     assert.equal((await prepararCarga()).status, 404);
     assert.equal((await confirmar()).status, 404);
     await datos.exec("RESET ROLE");
@@ -258,6 +311,7 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
     await datos.query("DELETE FROM usuarios_roles WHERE usuario_id = $1", [usuarios.alumno.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await registrar()).status, 403);
+    assert.equal((await listar()).status, 403);
     assert.equal((await prepararCarga()).status, 403);
     assert.equal((await confirmar()).status, 403);
     await datos.exec("RESET ROLE");
@@ -268,14 +322,17 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
   await t.test("Bloquea cursos, usuarios e instituciones inactivos", async () => {
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await registrar()).status, 404);
+    assert.equal((await listar()).status, 404);
     assert.equal((await prepararCarga()).status, 404);
     assert.equal((await confirmar()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await registrar()).status, 403);
+    assert.equal((await listar()).status, 403);
     assert.equal((await prepararCarga()).status, 403);
     assert.equal((await confirmar()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await registrar()).status, 403);
+    assert.equal((await listar()).status, 403);
     assert.equal((await prepararCarga()).status, 403);
     assert.equal((await confirmar()).status, 403);
   });
@@ -285,5 +342,8 @@ test("Los estudiantes registran adjuntos solo en su entrega dentro del plazo", a
     const respuesta = await registrar();
     assert.equal(respuesta.status, 503);
     assert.ok(!(await respuesta.text()).includes("detalle privado"));
+    const listado = await listar();
+    assert.equal(listado.status, 503);
+    assert.ok(!(await listado.text()).includes("detalle privado"));
   });
 });

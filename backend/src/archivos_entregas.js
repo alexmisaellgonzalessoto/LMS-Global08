@@ -97,4 +97,26 @@ async function confirmarAdjuntoPropio(pool, institucionId, cognitoSub, cursoId, 
   });
 }
 
-module.exports = { registrarAdjuntoPropio, obtenerAdjuntoParaCarga, confirmarAdjuntoPropio };
+async function listarAdjuntosPropios(pool, institucionId, cognitoSub, cursoId, tareaId, despues = null) {
+  if (despues !== null && (typeof despues !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(despues))) {
+    throw Object.assign(new Error("El cursor de adjuntos no es valido."), { estado: 400 });
+  }
+  return conEntregaPropia(pool, institucionId, cognitoSub, cursoId, tareaId, async (cliente, usuarioId, entregaId) => {
+    let creadoEn = null;
+    if (despues) {
+      const cursor = await cliente.query("SELECT creado_en::text AS fecha FROM archivos_entrega WHERE institucion_id = $1 AND entrega_id = $2 AND usuario_id = $3 AND id = $4", [institucionId, entregaId, usuarioId, despues]);
+      if (!cursor.rows.length) throw Object.assign(new Error("El cursor no pertenece a la entrega propia."), { estado: 400 });
+      creadoEn = cursor.rows[0].fecha;
+    }
+    const consulta = await cliente.query(`
+      SELECT id, nombre_original, tipo_contenido, tamano_bytes::text AS tamano_bytes, estado, creado_en, disponible_en
+      FROM archivos_entrega WHERE institucion_id = $1 AND entrega_id = $2 AND usuario_id = $3
+        AND ($4::timestamptz IS NULL OR (creado_en, id) > ($4::timestamptz, $5::uuid))
+      ORDER BY creado_en, id LIMIT 51
+    `, [institucionId, entregaId, usuarioId, creadoEn, despues]);
+    const archivos = consulta.rows.slice(0, 50);
+    return { archivos, siguiente: consulta.rows.length > 50 ? archivos[49].id : null };
+  });
+}
+
+module.exports = { registrarAdjuntoPropio, obtenerAdjuntoParaCarga, confirmarAdjuntoPropio, listarAdjuntosPropios };
