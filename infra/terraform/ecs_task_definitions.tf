@@ -25,13 +25,15 @@ resource "aws_ecs_task_definition" "microservicios" {
       protocol      = "tcp"
     }]
 
-    environment = [
+    environment = concat([
       { name = "PORT", value = "3000" },
       { name = "NODE_ENV", value = "production" },
       { name = "AWS_REGION", value = var.aws_region },
       { name = "COGNITO_USER_POOL_ID", value = aws_cognito_user_pool.lms.id },
       { name = "COGNITO_CLIENT_ID", value = aws_cognito_user_pool_client.frontend.id }
-    ]
+      ], each.key == "tareas" ? [
+      { name = "EVENTBRIDGE_BUS_ARN", value = aws_cloudwatch_event_bus.lms.arn }
+    ] : [])
 
     logConfiguration = {
       logDriver = "awslogs"
