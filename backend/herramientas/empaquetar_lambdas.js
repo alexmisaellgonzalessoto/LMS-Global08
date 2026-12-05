@@ -9,7 +9,8 @@ async function empaquetarLambdas({ destino = path.resolve(__dirname, "../dist/la
     { nombre: "auditoria", fuente: "auditoria_eventos.js" },
     { nombre: "avisos_tareas", fuente: "receptor_avisos_tareas.js" },
     { nombre: "recordatorios", fuente: "receptor_recordatorios.js" },
-    { nombre: "notificaciones", fuente: "receptor_notificaciones.js" }
+    { nombre: "notificaciones", fuente: "receptor_notificaciones.js" },
+    { nombre: "eventos_tareas", fuente: "receptor_eventos_tareas.js" }
   ];
   const paquetes = [];
   for (const entrada of entradas) {

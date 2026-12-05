@@ -18,7 +18,7 @@ async function ejecutarPublicacionEventos({
   let fallo;
   try {
     emisor = crearEmisor();
-    pool = abrirPool();
+    pool = await abrirPool();
     resultado = await enviarEventosTareasPendientes(pool, institucionId, emisor, limite);
   } catch (error) {
     fallo = error;
