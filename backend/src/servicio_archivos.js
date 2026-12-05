@@ -2,12 +2,18 @@ const { crearPool } = require("./base_datos");
 const { crearResolverInstitucion } = require("./institucion_cognito");
 const { listarArchivos, registrarArchivo, obtenerArchivoParaCarga, confirmarArchivo, obtenerArchivoParaDescarga } = require("./archivos");
 const { crearCargasS3 } = require("./cargas_s3");
-const { listarAdjuntosEntrega } = require("./revision_adjuntos");
+const { listarAdjuntosEntrega, obtenerAdjuntoParaRevision } = require("./revision_adjuntos");
 const { registrarAdjuntoPropio, obtenerAdjuntoParaCarga, confirmarAdjuntoPropio, listarAdjuntosPropios, obtenerAdjuntoPropioParaDescarga } = require("./archivos_entregas");
 
 function crearServicioArchivos({ resolverInstitucion = crearResolverInstitucion(), abrirPool = crearPool, cargas = crearCargasS3() } = {}) {
   let pool;
   return {
+    async descargarAdjuntoRevisado(token, usuarioId, cursoId, tareaId, entregaId, archivoId) {
+      const institucionId = await resolverInstitucion(token, usuarioId);
+      pool ||= abrirPool();
+      const archivo = await obtenerAdjuntoParaRevision(pool, institucionId, usuarioId, cursoId, tareaId, entregaId, archivoId);
+      return archivo ? cargas.descargar(archivo) : null;
+    },
     async revisarAdjuntos(token, usuarioId, cursoId, tareaId, entregaId, despues) {
       const institucionId = await resolverInstitucion(token, usuarioId);
       pool ||= abrirPool();

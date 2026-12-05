@@ -36,7 +36,10 @@ test("La revision docente muestra solo adjuntos confirmados de la entrega autori
   await datos.exec("SET ROLE lms_aplicacion");
   let identidad = usuarios.docente.cognito_sub;
   let fallo = false;
+  let falloDescarga = false;
+  const descargados = [];
   const archivos = crearServicioArchivos({
+    cargas: { descargar: async archivo => { descargados.push(archivo); if (falloDescarga) throw new Error("detalle privado de descarga"); return { url: "https://descargas.invalid/revision", metodo: "GET", vence_en_segundos: 300 }; } },
     resolverInstitucion: async () => { if (fallo) throw new Error("detalle privado"); return institucionA; },
     abrirPool: () => ({ connect: async () => ({ query: (sql, parametros) => datos.query(sql, parametros), release: () => {} }), end: async () => {} })
   });
@@ -45,6 +48,7 @@ test("La revision docente muestra solo adjuntos confirmados de la entrega autori
   t.after(() => new Promise(resolve => servidor.close(resolve)));
   const base = `http://127.0.0.1:${servidor.address().port}`;
   const headers = { Authorization: "Bearer prueba", "X-Institucion-Id": institucionB };
+  const descargar = (archivo = esperados[0], entrega = entregas.cerrada, tarea = tareas.cerrada, idCurso = curso, sufijo = "") => fetch(`${base}/api/archivos/cursos/${idCurso}/tareas/${tarea}/entregas/${entrega}/archivos/${archivo}/descarga${sufijo}`, { headers });
   const consultar = (entrega = entregas.cerrada, tarea = tareas.cerrada, idCurso = curso, sufijo = "") => fetch(`${base}/api/archivos/cursos/${idCurso}/tareas/${tarea}/entregas/${entrega}${sufijo}`, { headers });
 
   await t.test("El docente asignado pagina confirmados sin revelar pendientes ni claves de S3", async () => {
@@ -77,6 +81,40 @@ test("La revision docente muestra solo adjuntos confirmados de la entrega autori
     assert.equal((await consultar()).status, 200);
   });
 
+  await t.test("Descarga confirmados con permisos docentes y conserva el acceso al historial", async () => {
+    for (const rol of ["docente", "responsable"]) {
+      identidad = usuarios[rol].cognito_sub;
+      const respuesta = await descargar(esperados[0], entregas.cerrada, tareas.cerrada, curso, "?clave_objeto=otra/clave");
+      assert.equal(respuesta.status, 200);
+      assert.equal(respuesta.headers.get("cache-control"), "no-store");
+      assert.deepEqual((await respuesta.json()).descarga, { url: "https://descargas.invalid/revision", metodo: "GET", vence_en_segundos: 300 });
+      const archivo = descargados[descargados.length - 1];
+      assert.equal(archivo.id, esperados[0]);
+      assert.equal(archivo.clave_objeto, `instituciones/${institucionA}/entregas/${entregas.cerrada}/archivos/${esperados[0]}`);
+    }
+    const cantidad = descargados.length;
+    assert.equal((await descargar(pendiente)).status, 404);
+    assert.equal((await descargar(adjuntoOtro)).status, 404);
+    assert.equal((await descargar(esperados[0], entregas.cerrada, tareas.vacia)).status, 404);
+    assert.equal((await descargar(esperados[0], entregas.cerrada, tareas.cerrada, cursoAjeno)).status, 404);
+    assert.equal((await descargar("invalido")).status, 400);
+    assert.equal(descargados.length, cantidad);
+    const url = `${base}/api/archivos/cursos/${curso}/tareas/${tareas.cerrada}/entregas/${entregas.cerrada}/archivos/${esperados[0]}/descarga`;
+    assert.equal((await fetch(url)).status, 401);
+    const metodo = await fetch(url, { method: "POST", headers });
+    assert.equal(metodo.status, 405);
+    assert.equal(metodo.headers.get("allow"), "GET");
+    identidad = usuarios.docente.cognito_sub;
+  });
+
+  await t.test("Un fallo al preparar el enlace no expone datos internos", async () => {
+    falloDescarga = true;
+    const respuesta = await descargar();
+    assert.equal(respuesta.status, 503);
+    assert.ok(!(await respuesta.text()).includes("detalle privado"));
+    falloDescarga = false;
+  });
+
   await t.test("No acepta cursores pendientes, de otras entregas o referencias mezcladas", async () => {
     for (const cursor of [pendiente, adjuntoOtro, "invalido"]) assert.equal((await consultar(entregas.cerrada, tareas.cerrada, curso, `?despues=${cursor}`)).status, 400);
     assert.equal((await consultar(entregas.cerrada, tareas.vacia)).status, 404);
@@ -90,16 +128,19 @@ test("La revision docente muestra solo adjuntos confirmados de la entrega autori
   await t.test("Rechaza estudiantes y docentes sin asignacion o sin el rol vigente", async () => {
     identidad = usuarios.otro.cognito_sub;
     assert.equal((await consultar(entregaOtro)).status, 403);
+    assert.equal((await descargar(adjuntoOtro, entregaOtro)).status, 403);
     identidad = usuarios.docente.cognito_sub;
     await datos.exec("RESET ROLE");
     await datos.query("DELETE FROM cursos_participantes WHERE usuario_id = $1", [usuarios.docente.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
+    assert.equal((await descargar()).status, 404);
     await datos.exec("RESET ROLE");
     await datos.query("INSERT INTO cursos_participantes (institucion_id, curso_id, usuario_id, rol) VALUES ($1, $2, $3, 'docentes')", [institucionA, curso, usuarios.docente.id]);
     await datos.query("DELETE FROM usuarios_roles WHERE usuario_id = $1", [usuarios.docente.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await descargar()).status, 403);
     await datos.exec("RESET ROLE");
     await datos.query("INSERT INTO usuarios_roles VALUES ($1, $2, 'docentes')", [institucionA, usuarios.docente.id]);
     await datos.exec("SET ROLE lms_aplicacion");
@@ -116,10 +157,13 @@ test("La revision docente muestra solo adjuntos confirmados de la entrega autori
   await t.test("Bloquea cursos, revisores e instituciones inactivos", async () => {
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 404);
+    assert.equal((await descargar()).status, 404);
     await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await descargar()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await descargar()).status, 403);
   });
 
   await t.test("Oculta los detalles de errores internos", async () => {

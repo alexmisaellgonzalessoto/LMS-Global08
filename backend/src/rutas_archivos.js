@@ -10,8 +10,9 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
   const confirmacionAdjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega\/([^/]+)\/confirmacion$/.exec(ruta);
   const descargaAdjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega\/([^/]+)\/descarga$/.exec(ruta);
   const revisionAdjuntos = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/entregas\/([^/]+)$/.exec(ruta);
-  if (!curso && !carga && !confirmacion && !descarga && !adjunto && !cargaAdjunto && !confirmacionAdjunto && !descargaAdjunto && !revisionAdjuntos) return false;
-  const permitidos = revisionAdjuntos || descargaAdjunto ? ["GET"] : confirmacionAdjunto ? ["PUT"] : cargaAdjunto ? ["POST"] : adjunto ? ["GET", "POST"] : descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
+  const descargaRevisada = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/entregas\/([^/]+)\/archivos\/([^/]+)\/descarga$/.exec(ruta);
+  if (!curso && !carga && !confirmacion && !descarga && !adjunto && !cargaAdjunto && !confirmacionAdjunto && !descargaAdjunto && !revisionAdjuntos && !descargaRevisada) return false;
+  const permitidos = descargaRevisada || revisionAdjuntos || descargaAdjunto ? ["GET"] : confirmacionAdjunto ? ["PUT"] : cargaAdjunto ? ["POST"] : adjunto ? ["GET", "POST"] : descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -19,6 +20,12 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (descargaRevisada) {
+      const datos = await servicio.descargarAdjuntoRevisado(solicitud.tokenAcceso, solicitud.usuario.id, descargaRevisada[1], descargaRevisada[2], descargaRevisada[3], descargaRevisada[4]);
+      respuesta.writeHead(datos ? 200 : 404);
+      respuesta.end(JSON.stringify(datos ? { descarga: datos } : { mensaje: "Adjunto, entrega o curso no encontrado." }));
+      return true;
+    }
     if (revisionAdjuntos) {
       const cursor = new URL(solicitud.url, "http://localhost").searchParams.get("despues");
       const datos = await servicio.revisarAdjuntos(solicitud.tokenAcceso, solicitud.usuario.id, revisionAdjuntos[1], revisionAdjuntos[2], revisionAdjuntos[3], cursor);

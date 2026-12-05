@@ -1,9 +1,8 @@
 const { conInstitucion } = require("./transacciones");
 
-async function listarAdjuntosEntrega(pool, institucionId, cognitoSub, cursoId, tareaId, entregaId, despues = null) {
+async function conEntregaRevisable(pool, institucionId, cognitoSub, cursoId, tareaId, entregaId, operacion) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if ([cursoId, tareaId, entregaId].some(id => typeof id !== "string" || !uuid.test(id)) ||
-      (despues !== null && (typeof despues !== "string" || !uuid.test(despues)))) {
+  if ([cursoId, tareaId, entregaId].some(id => typeof id !== "string" || !uuid.test(id))) {
     throw Object.assign(new Error("Los identificadores de la revision no son validos."), { estado: 400 });
   }
   return conInstitucion(pool, institucionId, async cliente => {
@@ -25,6 +24,15 @@ async function listarAdjuntosEntrega(pool, institucionId, cognitoSub, cursoId, t
     if (!tarea.rows.length) return null;
     const entrega = await cliente.query("SELECT id FROM entregas WHERE institucion_id = $1 AND tarea_id = $2 AND id = $3 FOR SHARE", [institucionId, tareaId, entregaId]);
     if (!entrega.rows.length) return null;
+    return operacion(cliente);
+  });
+}
+
+async function listarAdjuntosEntrega(pool, institucionId, cognitoSub, cursoId, tareaId, entregaId, despues = null) {
+  if (despues !== null && (typeof despues !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(despues))) {
+    throw Object.assign(new Error("El cursor de revision no es valido."), { estado: 400 });
+  }
+  return conEntregaRevisable(pool, institucionId, cognitoSub, cursoId, tareaId, entregaId, async cliente => {
     let creadoEn = null;
     if (despues) {
       const cursor = await cliente.query("SELECT creado_en::text AS fecha FROM archivos_entrega WHERE institucion_id = $1 AND entrega_id = $2 AND id = $3 AND estado = 'disponible'", [institucionId, entregaId, despues]);
@@ -42,4 +50,17 @@ async function listarAdjuntosEntrega(pool, institucionId, cognitoSub, cursoId, t
   });
 }
 
-module.exports = { listarAdjuntosEntrega };
+async function obtenerAdjuntoParaRevision(pool, institucionId, cognitoSub, cursoId, tareaId, entregaId, archivoId) {
+  if (typeof archivoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(archivoId)) {
+    throw Object.assign(new Error("El adjunto no es valido."), { estado: 400 });
+  }
+  return conEntregaRevisable(pool, institucionId, cognitoSub, cursoId, tareaId, entregaId, async cliente => {
+    const consulta = await cliente.query(`
+      SELECT id, nombre_original, clave_objeto, tipo_contenido, tamano_bytes::text AS tamano_bytes FROM archivos_entrega
+      WHERE institucion_id = $1 AND entrega_id = $2 AND id = $3 AND estado = 'disponible' FOR SHARE
+    `, [institucionId, entregaId, archivoId]);
+    return consulta.rows[0] || null;
+  });
+}
+
+module.exports = { listarAdjuntosEntrega, obtenerAdjuntoParaRevision };
