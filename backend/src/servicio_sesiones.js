@@ -1,10 +1,15 @@
 const { crearPool } = require("./base_datos");
 const { crearResolverInstitucion } = require("./institucion_cognito");
-const { consultarSesion, programarSesion } = require("./sesiones_en_vivo");
+const { consultarSesion, programarSesion, iniciarSesion } = require("./sesiones_en_vivo");
 
 function crearServicioSesiones({ resolverInstitucion = crearResolverInstitucion(), abrirPool = crearPool } = {}) {
   let pool;
   return {
+    async iniciar(token, usuarioId, cursoId, claseId, contenido) {
+      const institucionId = await resolverInstitucion(token, usuarioId);
+      pool ||= abrirPool();
+      return iniciarSesion(pool, institucionId, usuarioId, cursoId, claseId, contenido);
+    },
     async programar(token, usuarioId, cursoId, claseId, contenido) {
       const institucionId = await resolverInstitucion(token, usuarioId);
       pool ||= abrirPool();

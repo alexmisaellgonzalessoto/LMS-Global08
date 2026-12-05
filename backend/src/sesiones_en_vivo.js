@@ -30,7 +30,7 @@ async function consultarSesion(pool, institucionId, cognitoSub, cursoId, claseId
   });
 }
 
-async function programarSesion(pool, institucionId, cognitoSub, cursoId, claseId, contenido) {
+async function conClaseDocente(pool, institucionId, cognitoSub, cursoId, claseId, contenido, operacion) {
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if ([cursoId, claseId].some(id => typeof id !== "string" || !uuid.test(id)) ||
       !contenido || typeof contenido !== "object" || Array.isArray(contenido) || Object.keys(contenido).length) {
@@ -43,7 +43,7 @@ async function programarSesion(pool, institucionId, cognitoSub, cursoId, claseId
     `, [institucionId, cognitoSub]);
     const usuarioId = actor.rows[0]?.id;
     const roles = usuarioId ? (await cliente.query("SELECT rol FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionId, usuarioId])).rows.map(fila => fila.rol) : [];
-    if (!roles.includes("docentes")) throw Object.assign(new Error("Solo un docente puede programar su sesion en vivo."), { estado: 403 });
+    if (!roles.includes("docentes")) throw Object.assign(new Error("Solo un docente puede gestionar su sesion en vivo."), { estado: 403 });
     const curso = await cliente.query(`
       SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
         AND EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
@@ -52,6 +52,12 @@ async function programarSesion(pool, institucionId, cognitoSub, cursoId, claseId
     if (!curso.rows.length) return null;
     const clase = await cliente.query("SELECT id FROM clases WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 FOR UPDATE", [institucionId, cursoId, claseId]);
     if (!clase.rows.length) return null;
+    return operacion(cliente, usuarioId);
+  });
+}
+
+async function programarSesion(pool, institucionId, cognitoSub, cursoId, claseId, contenido) {
+  return conClaseDocente(pool, institucionId, cognitoSub, cursoId, claseId, contenido, async (cliente, usuarioId) => {
     const sesion = await cliente.query(`
       INSERT INTO sesiones_en_vivo (institucion_id, clase_id, docente_id)
       SELECT institucion_id, id, $4 FROM clases
@@ -64,4 +70,20 @@ async function programarSesion(pool, institucionId, cognitoSub, cursoId, claseId
   });
 }
 
-module.exports = { consultarSesion, programarSesion };
+async function iniciarSesion(pool, institucionId, cognitoSub, cursoId, claseId, contenido) {
+  return conClaseDocente(pool, institucionId, cognitoSub, cursoId, claseId, contenido, async (cliente, usuarioId) => {
+    const propia = await cliente.query("SELECT id FROM sesiones_en_vivo WHERE institucion_id = $1 AND clase_id = $2 AND docente_id = $3 FOR UPDATE", [institucionId, claseId, usuarioId]);
+    if (!propia.rows.length) return null;
+    const sesion = await cliente.query(`
+      UPDATE sesiones_en_vivo s SET estado = 'en_curso', iniciada_en = COALESCE(s.iniciada_en, clock_timestamp())
+      FROM clases c WHERE s.institucion_id = $1 AND s.clase_id = $2 AND s.docente_id = $3
+        AND s.estado IN ('programada', 'en_curso') AND c.institucion_id = s.institucion_id AND c.id = s.clase_id
+        AND c.inicio <= clock_timestamp() AND c.fin > clock_timestamp()
+      RETURNING s.id, s.clase_id, s.docente_id, s.estado, s.creada_en, s.iniciada_en, s.finalizada_en
+    `, [institucionId, claseId, usuarioId]);
+    if (!sesion.rows.length) throw Object.assign(new Error("La sesion ya finalizo o esta fuera del horario de la clase."), { estado: 409 });
+    return sesion.rows[0];
+  });
+}
+
+module.exports = { consultarSesion, programarSesion, iniciarSesion };
