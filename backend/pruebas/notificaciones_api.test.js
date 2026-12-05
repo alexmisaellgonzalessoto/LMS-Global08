@@ -35,6 +35,7 @@ test("Cada usuario consulta exclusivamente sus avisos con paginacion por fecha",
   const base = `http://127.0.0.1:${servidor.address().port}/api/notificaciones`;
   const headers = { Authorization: "Bearer prueba", "X-Institucion-Id": otraInstitucion };
   const consultar = (sufijo = "") => fetch(`${base}${sufijo}`, { headers });
+  const marcar = (id = esperadas[0], contenido = {}) => fetch(`${base}/${id}/lectura`, { method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(contenido) });
 
   await t.test("Pagina de mas reciente a mas antiguo sin omitir fechas empatadas", async () => {
     const respuesta = await consultar();
@@ -49,6 +50,43 @@ test("Cada usuario consulta exclusivamente sus avisos con paginacion por fecha",
     assert.deepEqual(todas.map(fila => fila.id), esperadas);
     assert.equal(new Set(todas.map(fila => fila.id)).size, 55);
     for (const fila of todas) assert.deepEqual(Object.keys(fila).sort(), ["creada_en", "id", "leida_en", "mensaje", "titulo"]);
+  });
+
+  await t.test("Registra la primera lectura y repetir conserva la fecha y el contenido", async () => {
+    const antes = (await (await consultar()).json()).notificaciones[0];
+    assert.equal(antes.leida_en, null);
+    const respuesta = await marcar();
+    assert.equal(respuesta.status, 200);
+    assert.equal(respuesta.headers.get("cache-control"), "no-store");
+    const leida = await respuesta.json();
+    assert.ok(leida.leida_en);
+    assert.ok(Date.parse(leida.leida_en) >= Date.parse(leida.creada_en));
+    assert.deepEqual({ ...leida, leida_en: null }, antes);
+    const repetida = await marcar();
+    assert.equal(repetida.status, 200);
+    assert.deepEqual(await repetida.json(), leida);
+    assert.deepEqual((await (await consultar()).json()).notificaciones[0], leida);
+  });
+
+  await t.test("No marca avisos de otros usuarios, instituciones ni identificadores inexistentes", async () => {
+    for (const id of [...ajenas, "00000000-0000-4000-8000-000000000099"]) assert.equal((await marcar(id)).status, 404);
+    identidad = usuarios.administrador.cognito_sub;
+    assert.equal((await marcar()).status, 404);
+    identidad = usuarios.alumno.cognito_sub;
+  });
+
+  await t.test("La lectura exige un objeto vacio, identidad autenticada y metodo PUT", async () => {
+    assert.equal((await marcar("invalido")).status, 400);
+    for (const contenido of [null, [], "texto", { leida_en: null }, { leida_en: "2026-12-01T00:00:00Z" }, { destinatario_id: usuarios.otro.id }, { institucion_id: otraInstitucion }, { titulo: "Alterado" }]) assert.equal((await marcar(esperadas[0], contenido)).status, 400);
+    const direccion = `${base}/${esperadas[0]}/lectura`;
+    assert.equal((await fetch(direccion, { method: "PUT", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 401);
+    assert.equal((await fetch(direccion, { method: "PUT", headers, body: "{}" })).status, 415);
+    const cabeceras = { ...headers, "Content-Type": "application/json" };
+    assert.equal((await fetch(direccion, { method: "PUT", headers: cabeceras, body: "{" })).status, 400);
+    assert.equal((await fetch(direccion, { method: "PUT", headers: cabeceras, body: JSON.stringify({ texto: "x".repeat(5000) }) })).status, 413);
+    const metodo = await fetch(direccion, { headers });
+    assert.equal(metodo.status, 405);
+    assert.equal(metodo.headers.get("allow"), "PUT");
   });
 
   await t.test("Rechaza cursores de otros usuarios, instituciones o con formato invalido", async () => {
@@ -67,6 +105,7 @@ test("Cada usuario consulta exclusivamente sus avisos con paginacion por fecha",
     assert.deepEqual(otra.notificaciones.map(fila => fila.id), [ajenas[1]]);
     entidad = institucion;
     assert.equal((await consultar()).status, 403);
+    assert.equal((await marcar(ajenas[1])).status, 403);
     identidad = usuarios.alumno.cognito_sub;
   });
 
@@ -84,16 +123,20 @@ test("Cada usuario consulta exclusivamente sus avisos con paginacion por fecha",
     await datos.query("DELETE FROM usuarios_roles WHERE usuario_id = $1", [usuarios.alumno.id]);
     await datos.exec("SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await marcar()).status, 403);
     identidad = "00000000-0000-4000-8000-000000000099";
     assert.equal((await consultar()).status, 403);
+    assert.equal((await marcar()).status, 403);
     identidad = usuarios.otro.cognito_sub;
   });
 
   await t.test("Bloquea usuarios e instituciones inactivos", async () => {
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await marcar()).status, 403);
     await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
     assert.equal((await consultar()).status, 403);
+    assert.equal((await marcar()).status, 403);
   });
 
   await t.test("Oculta detalles internos cuando falla el servicio", async () => {
@@ -101,5 +144,8 @@ test("Cada usuario consulta exclusivamente sus avisos con paginacion por fecha",
     const respuesta = await consultar();
     assert.equal(respuesta.status, 503);
     assert.ok(!(await respuesta.text()).includes("detalle privado"));
+    const lectura = await marcar();
+    assert.equal(lectura.status, 503);
+    assert.ok(!(await lectura.text()).includes("detalle privado"));
   });
 });
