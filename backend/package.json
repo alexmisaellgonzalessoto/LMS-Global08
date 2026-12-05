@@ -12,6 +12,7 @@
     "publicar:eventos": "node src/publicar_eventos_tareas.js",
     "recordar:clases": "node src/ejecutar_recordatorios_clases.js",
     "enviar:notificaciones": "node src/enviar_notificaciones.js",
+    "empaquetar:lambdas": "node herramientas/empaquetar_lambdas.js",
     "comprobar": "node --check src/servidor.js && node --check src/autenticacion.js",
     "test": "node --test pruebas/*.test.js"
   },
@@ -26,6 +27,8 @@
     "pg": "8.23.1"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.1"
+    "@electric-sql/pglite": "0.6.1",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.3"
   }
 }

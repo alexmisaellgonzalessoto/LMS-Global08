@@ -1,5 +1,6 @@
 .terraform/
 node_modules/
+backend/dist/
 *.tfstate
 *.tfstate.*
 *.tfvars
