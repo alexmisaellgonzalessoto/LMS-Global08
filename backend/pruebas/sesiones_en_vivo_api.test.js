@@ -1,0 +1,106 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { test } = require("node:test");
+const { PGlite } = require("@electric-sql/pglite");
+const { crearServidor } = require("../src/servidor");
+const { crearServicioSesiones } = require("../src/servicio_sesiones");
+
+test("La consulta de sesiones valida los permisos del curso y la institucion confirmada", async t => {
+  const datos = new PGlite();
+  t.after(() => datos.close());
+  const carpeta = path.join(__dirname, "../migraciones");
+  for (const archivo of (await fs.readdir(carpeta)).filter(nombre => nombre.endsWith(".sql")).sort()) await datos.exec(await fs.readFile(path.join(carpeta, archivo), "utf8"));
+  const instituciones = (await datos.query("INSERT INTO instituciones (codigo, nombre) VALUES ('A', 'Institucion A'), ('B', 'Institucion B') RETURNING id")).rows.map(fila => fila.id);
+  const [institucion, otraInstitucion] = instituciones;
+  const usuarios = {};
+  for (const [nombre, rol] of [["docente", "docentes"], ["alumno", "estudiantes"], ["responsable", "responsables_institucion"], ["administrador", "administradores"], ["ajeno", "estudiantes"]]) {
+    usuarios[nombre] = (await datos.query("INSERT INTO usuarios (institucion_id, cognito_sub, correo, nombre) VALUES ($1, gen_random_uuid(), $2, $2) RETURNING id, cognito_sub", [institucion, `${nombre}@prueba.invalid`])).rows[0];
+    await datos.query("INSERT INTO usuarios_roles VALUES ($1, $2, $3)", [institucion, usuarios[nombre].id, rol]);
+  }
+  const cursos = [];
+  const clases = [];
+  for (const [indice, entidad] of [institucion, institucion, otraInstitucion].entries()) {
+    const curso = (await datos.query("INSERT INTO cursos (institucion_id, codigo, nombre) VALUES ($1, $2, 'Curso') RETURNING id", [entidad, `C${indice}`])).rows[0].id;
+    cursos.push(curso);
+    clases.push((await datos.query("INSERT INTO clases (institucion_id, curso_id, titulo, inicio, fin) VALUES ($1, $2, 'Clase', now(), now() + interval '1 hour') RETURNING id", [entidad, curso])).rows[0].id);
+  }
+  for (const [nombre, rol] of [["docente", "docentes"], ["alumno", "estudiantes"]]) await datos.query("INSERT INTO cursos_participantes (institucion_id, curso_id, usuario_id, rol) VALUES ($1, $2, $3, $4)", [institucion, cursos[0], usuarios[nombre].id, rol]);
+  const sesion = (await datos.query("INSERT INTO sesiones_en_vivo (institucion_id, clase_id, docente_id) VALUES ($1, $2, $3) RETURNING id", [institucion, clases[0], usuarios.docente.id])).rows[0].id;
+  await datos.exec("SET ROLE lms_aplicacion");
+  let identidad = usuarios.alumno.cognito_sub;
+  let fallo = false;
+  const sesiones = crearServicioSesiones({
+    resolverInstitucion: async () => { if (fallo) throw new Error("detalle privado"); return institucion; },
+    abrirPool: () => ({ connect: async () => ({ query: (sql, parametros) => datos.query(sql, parametros), release: () => {} }), end: async () => {} })
+  });
+  const servidor = crearServidor({ verificador: { verify: async () => ({ sub: identidad, "cognito:groups": ["administradores"] }) }, sesiones });
+  await new Promise(resolve => servidor.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => servidor.close(resolve)));
+  const base = `http://127.0.0.1:${servidor.address().port}`;
+  const headers = { Authorization: "Bearer prueba", "X-Institucion-Id": otraInstitucion };
+  const url = (curso = cursos[0], clase = clases[0]) => `${base}/api/streaming/cursos/${curso}/clases/${clase}/sesion`;
+  const consultar = (curso, clase) => fetch(url(curso, clase), { headers });
+
+  await t.test("Estudiantes y docentes inscritos y gestores consultan los datos de la sesion", async () => {
+    for (const nombre of ["alumno", "docente", "responsable", "administrador"]) {
+      identidad = usuarios[nombre].cognito_sub;
+      const respuesta = await consultar();
+      assert.equal(respuesta.status, 200);
+      assert.equal(respuesta.headers.get("cache-control"), "no-store");
+      const contenido = await respuesta.json();
+      assert.equal(contenido.id, sesion);
+      assert.equal(contenido.clase_id, clases[0]);
+      assert.equal(contenido.estado, "programada");
+      assert.equal(contenido.iniciada_en, null);
+      assert.deepEqual(Object.keys(contenido).sort(), ["clase_id", "creada_en", "docente_id", "estado", "finalizada_en", "id", "iniciada_en"]);
+    }
+  });
+
+  await t.test("Oculta cursos ajenos, clases mezcladas y clases sin sesion", async () => {
+    identidad = usuarios.responsable.cognito_sub;
+    assert.equal((await consultar(cursos[2], clases[2])).status, 404);
+    assert.equal((await consultar(cursos[0], clases[1])).status, 404);
+    assert.equal((await consultar(cursos[1], clases[1])).status, 404);
+    identidad = usuarios.ajeno.cognito_sub;
+    assert.equal((await consultar()).status, 404);
+  });
+
+  await t.test("La inscripcion y el rol vigente deben coincidir sin confiar en los grupos del token", async () => {
+    identidad = usuarios.alumno.cognito_sub;
+    await datos.exec("RESET ROLE");
+    await datos.query("UPDATE usuarios_roles SET rol = 'docentes' WHERE usuario_id = $1", [usuarios.alumno.id]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    assert.equal((await consultar()).status, 404);
+    await datos.exec("RESET ROLE");
+    await datos.query("DELETE FROM usuarios_roles WHERE usuario_id = $1", [usuarios.alumno.id]);
+    await datos.exec("SET ROLE lms_aplicacion");
+    assert.equal((await consultar()).status, 403);
+  });
+
+  await t.test("Exige autenticacion, identificadores validos y metodo GET", async () => {
+    identidad = usuarios.docente.cognito_sub;
+    assert.equal((await fetch(url())).status, 401);
+    assert.equal((await consultar("invalido")).status, 400);
+    assert.equal((await consultar(cursos[0], "invalido")).status, 400);
+    const respuesta = await fetch(url(), { method: "POST", headers });
+    assert.equal(respuesta.status, 405);
+    assert.equal(respuesta.headers.get("allow"), "GET");
+  });
+
+  await t.test("Bloquea cursos, usuarios e instituciones inactivos", async () => {
+    await datos.exec("RESET ROLE; UPDATE cursos SET activo = false; SET ROLE lms_aplicacion");
+    assert.equal((await consultar()).status, 404);
+    await datos.exec("RESET ROLE; UPDATE cursos SET activo = true; UPDATE usuarios SET activo = false; SET ROLE lms_aplicacion");
+    assert.equal((await consultar()).status, 403);
+    await datos.exec("RESET ROLE; UPDATE usuarios SET activo = true; UPDATE instituciones SET activa = false; SET ROLE lms_aplicacion");
+    assert.equal((await consultar()).status, 403);
+  });
+
+  await t.test("No revela detalles internos cuando falla el servicio", async () => {
+    fallo = true;
+    const respuesta = await consultar();
+    assert.equal(respuesta.status, 503);
+    assert.ok(!(await respuesta.text()).includes("detalle privado"));
+  });
+});
