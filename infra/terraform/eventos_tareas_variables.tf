@@ -1,3 +1,9 @@
+variable "eventos_tareas_habilitados" {
+  description = "Activa el envio periodico de eventos pendientes despues de revisar el despliegue."
+  type        = bool
+  default     = false
+}
+
 variable "instituciones_eventos_tareas" {
   description = "Etiquetas y UUID de las instituciones que tendran una Lambda de envio de eventos de tareas."
   type        = map(string)
