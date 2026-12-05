@@ -11,7 +11,7 @@ async function ejecutarRecordatoriosClases({
       !Number.isInteger(limite) || limite < 1 || limite > 50) {
     throw new Error("Configure una institucion valida y un limite de entre una y cincuenta clases.");
   }
-  const pool = abrirPool();
+  const pool = await abrirPool();
   let fallo;
   try {
     const clases = await conInstitucion(pool, institucionId, async cliente => (await cliente.query(`
