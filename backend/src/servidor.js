@@ -12,8 +12,10 @@ const { crearServicioEvaluaciones } = require("./servicio_evaluaciones");
 const { atenderEvaluaciones } = require("./rutas_evaluaciones");
 const { crearServicioSesiones } = require("./servicio_sesiones");
 const { atenderSesiones } = require("./rutas_sesiones");
+const { crearServicioNotificaciones } = require("./servicio_notificaciones");
+const { atenderNotificaciones } = require("./rutas_notificaciones");
 
-function crearServidor({ verificador = crearVerificador(), perfiles = crearServicioPerfiles(), cursos = crearServicioCursos(), tareas = crearServicioTareas(), evaluaciones = crearServicioEvaluaciones(), archivos = crearServicioArchivos(), sesiones = crearServicioSesiones() } = {}) {
+function crearServidor({ verificador = crearVerificador(), perfiles = crearServicioPerfiles(), cursos = crearServicioCursos(), tareas = crearServicioTareas(), evaluaciones = crearServicioEvaluaciones(), archivos = crearServicioArchivos(), sesiones = crearServicioSesiones(), notificaciones = crearServicioNotificaciones() } = {}) {
   const servidor = http.createServer(async (solicitud, respuesta) => {
     respuesta.setHeader("Content-Type", "application/json; charset=utf-8");
     respuesta.setHeader("Cache-Control", "no-store");
@@ -85,12 +87,15 @@ function crearServidor({ verificador = crearVerificador(), perfiles = crearServi
     if (await atenderSesiones(solicitud, respuesta, ruta, sesiones)) {
       return;
     }
+    if (await atenderNotificaciones(solicitud, respuesta, ruta, notificaciones)) {
+      return;
+    }
 
     respuesta.writeHead(404);
     respuesta.end(JSON.stringify({ mensaje: "Ruta no encontrada." }));
   });
   servidor.once("close", () => {
-    Promise.all([perfiles, cursos, tareas, evaluaciones, archivos, sesiones].map(servicio => Promise.resolve().then(() => servicio.cerrar?.()))).catch(() => {
+    Promise.all([perfiles, cursos, tareas, evaluaciones, archivos, sesiones, notificaciones].map(servicio => Promise.resolve().then(() => servicio.cerrar?.()))).catch(() => {
       console.error("No se pudieron cerrar los servicios de datos.");
     });
   });
