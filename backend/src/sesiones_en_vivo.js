@@ -30,4 +30,38 @@ async function consultarSesion(pool, institucionId, cognitoSub, cursoId, claseId
   });
 }
 
-module.exports = { consultarSesion };
+async function programarSesion(pool, institucionId, cognitoSub, cursoId, claseId, contenido) {
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if ([cursoId, claseId].some(id => typeof id !== "string" || !uuid.test(id)) ||
+      !contenido || typeof contenido !== "object" || Array.isArray(contenido) || Object.keys(contenido).length) {
+    throw Object.assign(new Error("Indique un curso, una clase y un objeto JSON vacio validos."), { estado: 400 });
+  }
+  return conInstitucion(pool, institucionId, async cliente => {
+    const actor = await cliente.query(`
+      SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
+      WHERE u.institucion_id = $1 AND u.cognito_sub = $2 AND u.activo AND i.activa FOR UPDATE OF u
+    `, [institucionId, cognitoSub]);
+    const usuarioId = actor.rows[0]?.id;
+    const roles = usuarioId ? (await cliente.query("SELECT rol FROM usuarios_roles WHERE institucion_id = $1 AND usuario_id = $2", [institucionId, usuarioId])).rows.map(fila => fila.rol) : [];
+    if (!roles.includes("docentes")) throw Object.assign(new Error("Solo un docente puede programar su sesion en vivo."), { estado: 403 });
+    const curso = await cliente.query(`
+      SELECT c.id FROM cursos c WHERE c.institucion_id = $1 AND c.id = $2 AND c.activo
+        AND EXISTS (SELECT 1 FROM cursos_participantes p WHERE p.institucion_id = c.institucion_id
+          AND p.curso_id = c.id AND p.usuario_id = $3 AND p.rol = 'docentes') FOR UPDATE OF c
+    `, [institucionId, cursoId, usuarioId]);
+    if (!curso.rows.length) return null;
+    const clase = await cliente.query("SELECT id FROM clases WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 FOR UPDATE", [institucionId, cursoId, claseId]);
+    if (!clase.rows.length) return null;
+    const sesion = await cliente.query(`
+      INSERT INTO sesiones_en_vivo (institucion_id, clase_id, docente_id)
+      SELECT institucion_id, id, $4 FROM clases
+      WHERE institucion_id = $1 AND curso_id = $2 AND id = $3 AND fin > clock_timestamp()
+      ON CONFLICT (institucion_id, clase_id) DO NOTHING
+      RETURNING id, clase_id, docente_id, estado, creada_en, iniciada_en, finalizada_en
+    `, [institucionId, cursoId, claseId, usuarioId]);
+    if (!sesion.rows.length) throw Object.assign(new Error("La clase ya termino o tiene una sesion registrada."), { estado: 409 });
+    return sesion.rows[0];
+  });
+}
+
+module.exports = { consultarSesion, programarSesion };
