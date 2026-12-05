@@ -1,5 +1,6 @@
 const { crearPool } = require("./base_datos");
 const { registrarAvisosTareaPublicada } = require("./avisos_tareas");
+const { crearPoolAvisos } = require("./pool_avisos");
 
 function crearReceptorAvisosTareas({ cuentaId = process.env.AWS_ACCOUNT_ID, abrirPool = crearPool } = {}) {
   let pool;
@@ -15,7 +16,7 @@ function crearReceptorAvisosTareas({ cuentaId = process.env.AWS_ACCOUNT_ID, abri
           Object.keys(detalle).some(campo => !campos.includes(campo)) || campos.some(campo => typeof detalle[campo] !== "string" || !uuid.test(detalle[campo]))) {
         throw new Error("El evento recibido de tarea publicada no es valido.");
       }
-      pool ||= abrirPool();
+      pool ||= await abrirPool();
       const resultado = await registrarAvisosTareaPublicada(pool, detalle);
       return resultado || { creadas: 0 };
     },
@@ -25,10 +26,25 @@ function crearReceptorAvisosTareas({ cuentaId = process.env.AWS_ACCOUNT_ID, abri
   };
 }
 
-const receptor = crearReceptorAvisosTareas();
-
-async function atenderEvento(evento) {
-  return receptor.recibir(evento);
+function crearAtendedorAvisosTareas({ cuentaId = process.env.AWS_ACCOUNT_ID, abrirPool = crearPoolAvisos } = {}) {
+  return async evento => {
+    const receptor = crearReceptorAvisosTareas({ cuentaId, abrirPool });
+    let fallo;
+    try {
+      return await receptor.recibir(evento);
+    } catch (error) {
+      fallo = error;
+      throw error;
+    } finally {
+      try {
+        await receptor.cerrar();
+      } catch (error) {
+        if (!fallo) throw error;
+      }
+    }
+  };
 }
 
-module.exports = { crearReceptorAvisosTareas, atenderEvento };
+const atenderEvento = crearAtendedorAvisosTareas();
+
+module.exports = { crearReceptorAvisosTareas, crearAtendedorAvisosTareas, atenderEvento };
