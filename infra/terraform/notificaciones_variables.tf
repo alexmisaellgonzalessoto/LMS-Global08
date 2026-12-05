@@ -1,3 +1,9 @@
+variable "notificaciones_habilitadas" {
+  description = "Activa los envios periodicos de notificaciones despues de revisar el despliegue."
+  type        = bool
+  default     = false
+}
+
 variable "instituciones_notificaciones" {
   description = "Instituciones y temas SNS autorizados para el envio de notificaciones."
   type = map(object({
