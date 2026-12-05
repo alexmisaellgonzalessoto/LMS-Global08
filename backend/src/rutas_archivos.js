@@ -5,8 +5,9 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
   const carga = /^\/api\/archivos\/cursos\/([^/]+)\/([^/]+)\/carga$/.exec(ruta);
   const confirmacion = /^\/api\/archivos\/cursos\/([^/]+)\/([^/]+)\/confirmacion$/.exec(ruta);
   const descarga = /^\/api\/archivos\/cursos\/([^/]+)\/([^/]+)\/descarga$/.exec(ruta);
-  if (!curso && !carga && !confirmacion && !descarga) return false;
-  const permitidos = descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
+  const adjunto = /^\/api\/archivos\/cursos\/([^/]+)\/tareas\/([^/]+)\/mi-entrega$/.exec(ruta);
+  if (!curso && !carga && !confirmacion && !descarga && !adjunto) return false;
+  const permitidos = adjunto ? ["POST"] : descarga ? ["GET"] : confirmacion ? ["PUT"] : carga ? ["POST"] : ["GET", "POST"];
   if (!permitidos.includes(solicitud.method)) {
     respuesta.setHeader("Allow", permitidos.join(", "));
     respuesta.writeHead(405);
@@ -14,6 +15,13 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
     return true;
   }
   try {
+    if (adjunto) {
+      const contenido = await leerJson(solicitud);
+      const datos = await servicio.registrarAdjunto(solicitud.tokenAcceso, solicitud.usuario.id, adjunto[1], adjunto[2], contenido);
+      respuesta.writeHead(datos ? 201 : 404);
+      respuesta.end(JSON.stringify(datos ? { archivo: datos } : { mensaje: "Entrega, tarea o curso no encontrado." }));
+      return true;
+    }
     if (descarga) {
       const datos = await servicio.descargar(solicitud.tokenAcceso, solicitud.usuario.id, descarga[1], descarga[2]);
       respuesta.writeHead(datos ? 200 : 404);
@@ -51,7 +59,7 @@ async function atenderArchivos(solicitud, respuesta, ruta, servicio) {
     respuesta.writeHead(estado);
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio de archivos no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
-      : estado === 409 ? (confirmacion ? "La carga no existe o no coincide con los datos registrados." : "El archivo ya esta disponible y no admite otra carga.")
+      : estado === 409 ? (adjunto ? "El plazo de entrega ya vencio." : confirmacion ? "La carga no existe o no coincide con los datos registrados." : "El archivo ya esta disponible y no admite otra carga.")
       : estado === 413 ? "El contenido supera el limite de 4096 bytes."
       : estado === 415 ? "Se requiere contenido JSON." : "No se pudo autorizar el acceso a los archivos." }));
   }

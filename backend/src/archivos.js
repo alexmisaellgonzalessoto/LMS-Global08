@@ -1,3 +1,4 @@
+const { validarMetadatosArchivo } = require("./metadatos_archivos");
 const { conInstitucion } = require("./transacciones");
 
 async function listarArchivos(pool, institucionId, cognitoSub, cursoId, despues = null) {
@@ -42,16 +43,10 @@ async function listarArchivos(pool, institucionId, cognitoSub, cursoId, despues 
 }
 
 async function registrarArchivo(pool, institucionId, cognitoSub, cursoId, contenido) {
-  if (typeof cursoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cursoId) ||
-      !contenido || typeof contenido !== "object" || Array.isArray(contenido) ||
-      Object.keys(contenido).some(campo => !["nombre_original", "tipo_contenido", "tamano_bytes"].includes(campo)) ||
-      typeof contenido.nombre_original !== "string" || !contenido.nombre_original.trim() || contenido.nombre_original.length > 255 ||
-      /[\u0000-\u001f\u007f/\\]/.test(contenido.nombre_original) ||
-      typeof contenido.tipo_contenido !== "string" || contenido.tipo_contenido.length > 255 ||
-      !/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/.test(contenido.tipo_contenido) ||
-      !Number.isSafeInteger(contenido.tamano_bytes) || contenido.tamano_bytes <= 0) {
-    throw Object.assign(new Error("Los datos del archivo no son validos."), { estado: 400 });
+  if (typeof cursoId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cursoId)) {
+    throw Object.assign(new Error("El curso no es valido."), { estado: 400 });
   }
+  validarMetadatosArchivo(contenido);
   return conInstitucion(pool, institucionId, async cliente => {
     const actor = await cliente.query(`
       SELECT u.id FROM usuarios u JOIN instituciones i ON i.id = u.institucion_id
