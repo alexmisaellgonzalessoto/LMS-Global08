@@ -15,6 +15,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  dependencias:
+    name: Seguridad de las dependencias de produccion
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Obtener el codigo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Revisar las vulnerabilidades registradas
+        run: npm run auditar:dependencias
+
   backend:
     name: Pruebas y paquetes del backend
     runs-on: ubuntu-24.04

@@ -15,6 +15,7 @@
     "recuperar:archivo": "node src/ejecutar_recuperacion_archivo.js",
     "empaquetar:lambdas": "node herramientas/empaquetar_lambdas.js",
     "comprobar": "node --check src/servidor.js && node --check src/autenticacion.js",
+    "auditar:dependencias": "npm audit --package-lock-only --omit=dev --audit-level=high",
     "test": "node --test --test-concurrency=2 pruebas/*.test.js"
   },
   "dependencies": {
