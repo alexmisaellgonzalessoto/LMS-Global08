@@ -3,6 +3,12 @@ function interpretarEventosArchivos(evento, { bucket = process.env.S3_MATERIALES
       bucket === "lms-terraform-state-grupo8") {
     throw new Error("El almacenamiento de materiales no esta configurado.");
   }
+  if (evento?.Event === "s3:TestEvent") {
+    if (evento.Service !== "Amazon S3" || evento.Bucket !== bucket || Object.hasOwn(evento, "Records")) {
+      throw new Error("El evento de prueba no pertenece al almacenamiento aprobado.");
+    }
+    return [];
+  }
   if (!evento || typeof evento !== "object" || !Array.isArray(evento.Records) ||
       evento.Records.length < 1 || evento.Records.length > 100) {
     throw new Error("El aviso de archivos no contiene un lote valido.");

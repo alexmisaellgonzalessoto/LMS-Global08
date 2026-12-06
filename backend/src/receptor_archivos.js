@@ -14,6 +14,7 @@ function crearAtendedorArchivos({
   return async evento => {
     const archivos = interpretarEventosArchivos(evento, { bucket });
     const resumen = { disponibles: 0, ya_disponibles: 0, ignorados: 0 };
+    if (archivos.length === 0) return resumen;
     let pool;
     let cargas;
     let fallo;

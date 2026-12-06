@@ -13,6 +13,35 @@ function registro(tipo = "cursos") {
   };
 }
 
+test("Acepta la prueba de S3 sin abrir conexiones ni procesar archivos", async () => {
+  let operaciones = 0;
+  const impedir = () => { operaciones++; throw new Error("No debe acceder a servicios"); };
+  const atender = crearAtendedorArchivos({
+    bucket, abrirPool: impedir, crearCargas: impedir,
+    procesarMaterial: impedir, procesarAdjunto: impedir
+  });
+  assert.deepEqual(await atender({
+    Service: "Amazon S3", Event: "s3:TestEvent", Bucket: bucket,
+    Time: "2026-12-06T00:00:00.000Z", RequestId: "prueba", HostId: "prueba"
+  }), { disponibles: 0, ya_disponibles: 0, ignorados: 0 });
+  assert.equal(operaciones, 0);
+});
+
+test("Rechaza pruebas ajenas, ambiguas y configuraciones de almacenamiento invalidas", async () => {
+  let operaciones = 0;
+  const impedir = () => { operaciones++; throw new Error("No debe acceder a servicios"); };
+  const atender = crearAtendedorArchivos({ bucket, abrirPool: impedir, crearCargas: impedir });
+  const prueba = { Service: "Amazon S3", Event: "s3:TestEvent", Bucket: bucket };
+  for (const cambio of [{ Service: "otro" }, { Bucket: "otro-bucket" }, { Records: [registro()] }]) {
+    await assert.rejects(atender({ ...prueba, ...cambio }), /evento de prueba/);
+  }
+  for (const configurado of ["", "BUCKET", "lms-terraform-state-grupo8"]) {
+    const invalido = crearAtendedorArchivos({ bucket: configurado, abrirPool: impedir, crearCargas: impedir });
+    await assert.rejects(invalido({ ...prueba, Bucket: configurado }), /no esta configurado/);
+  }
+  assert.equal(operaciones, 0);
+});
+
 test("Valida todo el lote antes de abrir conexiones o crear clientes", async () => {
   let aperturas = 0;
   const abrir = () => { aperturas++; throw new Error("No debe abrir"); };
