@@ -6,6 +6,13 @@ resource "aws_cognito_user_pool_client" "frontend" {
   prevent_user_existence_errors = "ENABLED"
   enable_token_revocation       = true
 
+  allowed_oauth_flows_user_pool_client = local.frontend_acceso_habilitado
+  allowed_oauth_flows                  = local.frontend_acceso_habilitado ? ["code"] : null
+  allowed_oauth_scopes                 = local.frontend_acceso_habilitado ? ["openid", "email", "aws.cognito.signin.user.admin"] : null
+  supported_identity_providers         = ["COGNITO"]
+  callback_urls                        = local.frontend_acceso_habilitado ? [for origen in sort(tolist(var.frontend_origenes_permitidos)) : "${origen}/acceso/retorno"] : null
+  logout_urls                          = local.frontend_acceso_habilitado ? [for origen in sort(tolist(var.frontend_origenes_permitidos)) : "${origen}/"] : null
+
   read_attributes = [
     "email",
     "email_verified",

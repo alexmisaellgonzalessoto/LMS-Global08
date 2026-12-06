@@ -16,3 +16,18 @@ variable "frontend_origenes_permitidos" {
     error_message = "Use origenes HTTPS sin rutas ni comodines; localhost con puerto valido solo se permite en desarrollo."
   }
 }
+
+variable "frontend_cognito_dominio" {
+  description = "Prefijo del dominio de acceso de Cognito que se aprobara antes del despliegue."
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.frontend_cognito_dominio == null ? true : (
+      can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.frontend_cognito_dominio)) &&
+      !can(regex("aws|amazon|cognito", var.frontend_cognito_dominio)) &&
+      length(var.frontend_origenes_permitidos) > 0
+    )
+    error_message = "Use un prefijo de hasta 63 letras minusculas, numeros o guiones, sin palabras reservadas, y configure al menos un origen web aprobado."
+  }
+}
