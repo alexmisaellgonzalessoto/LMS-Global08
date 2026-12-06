@@ -2,6 +2,18 @@ resource "aws_apigatewayv2_api" "lms" {
   name          = "lms-global08-api-${var.environment}"
   protocol_type = "HTTP"
 
+  dynamic "cors_configuration" {
+    for_each = length(var.frontend_origenes_permitidos) > 0 ? [true] : []
+
+    content {
+      allow_origins     = sort(tolist(var.frontend_origenes_permitidos))
+      allow_methods     = ["GET", "POST", "PUT", "PATCH", "OPTIONS"]
+      allow_headers     = ["authorization", "content-type"]
+      allow_credentials = false
+      max_age           = 300
+    }
+  }
+
   tags = {
     Name = "lms-global08-api-${var.environment}"
   }
