@@ -29,7 +29,10 @@ resource "aws_s3_bucket_notification" "materiales" {
     filter_prefix       = "instituciones/"
   }
 
-  depends_on = [aws_lambda_permission.s3_procesador_archivos]
+  depends_on = [
+    aws_lambda_permission.s3_procesador_archivos,
+    aws_lambda_function_event_invoke_config.procesador_archivos
+  ]
 }
 
 resource "aws_backup_selection" "materiales" {
