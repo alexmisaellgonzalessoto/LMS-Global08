@@ -1,0 +1,78 @@
+const mensajes = {
+  400: "Los datos de la consulta no son validos.",
+  401: "Inicia sesion nuevamente para continuar.",
+  403: "No tienes permiso para consultar esta informacion.",
+  404: "La informacion solicitada no esta disponible.",
+  429: "Hay demasiadas solicitudes. Intentalo de nuevo en unos momentos."
+};
+
+export class ErrorApi extends Error {
+  constructor(estado) {
+    super(mensajes[estado] || "No se pudo consultar el LMS. Intentalo nuevamente.");
+    this.name = "ErrorApi";
+    this.estado = estado;
+  }
+}
+
+export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.fetch, permitirLocal = false, esperaMs = 10000 } = {}) {
+  let base;
+  try {
+    base = new URL(urlBase);
+  } catch {
+    throw new Error("La direccion de la API no es valida.");
+  }
+  const local = permitirLocal === true && base.protocol === "http:" && ["localhost", "127.0.0.1"].includes(base.hostname);
+  if ((base.protocol !== "https:" && !local) || base.username || base.password || base.search || base.hash ||
+      typeof obtenerToken !== "function" || typeof solicitar !== "function" ||
+      !Number.isInteger(esperaMs) || esperaMs < 1 || esperaMs > 30000) {
+    throw new Error("La configuracion de acceso a la API no es valida.");
+  }
+  const prefijo = base.pathname.replace(/\/+$/, "");
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  async function consultar(ruta, despues = null) {
+    if (despues !== null && (typeof despues !== "string" || !uuid.test(despues))) throw new ErrorApi(400);
+    const destino = new URL(base);
+    destino.pathname = `${prefijo}${ruta}`;
+    if (despues !== null) destino.searchParams.set("despues", despues);
+    let token;
+    try {
+      token = await obtenerToken();
+    } catch {
+      throw new ErrorApi(401);
+    }
+    if (typeof token !== "string" || !token || token.length > 16384 || /\s/.test(token)) throw new ErrorApi(401);
+    let respuesta;
+    try {
+      respuesta = await solicitar(destino.href, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(esperaMs)
+      });
+    } catch {
+      throw new ErrorApi(0);
+    }
+    if (!respuesta.ok) throw new ErrorApi(respuesta.status);
+    try {
+      if (!/^application\/json(?:\s*;|$)/i.test(respuesta.headers.get("content-type") || "")) throw new Error();
+      const datos = await respuesta.json();
+      if (!datos || typeof datos !== "object" || Array.isArray(datos)) throw new Error();
+      return datos;
+    } catch {
+      throw new ErrorApi(502);
+    }
+  }
+
+  return {
+    obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    listarCursos: (despues = null) => consultar("/api/academico/cursos", despues),
+    listarClases(cursoId, despues = null) {
+      if (typeof cursoId !== "string" || !uuid.test(cursoId)) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/academico/cursos/${cursoId}/clases`, despues);
+    }
+  };
+}

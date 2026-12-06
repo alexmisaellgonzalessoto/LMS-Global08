@@ -15,6 +15,31 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  interfaz:
+    name: Pruebas de la interfaz web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Obtener el codigo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Comprobar la sintaxis de la interfaz
+        run: npm run comprobar
+
+      - name: Ejecutar las pruebas de la interfaz
+        run: npm test
+
   dependencias:
     name: Seguridad de las dependencias de produccion
     runs-on: ubuntu-24.04

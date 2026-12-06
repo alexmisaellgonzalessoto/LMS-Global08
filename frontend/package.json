@@ -1,0 +1,11 @@
+{
+  "name": "lms-global08-interfaz",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "comprobar": "node --check src/cliente_api.js",
+    "test": "node --test pruebas/*.test.js"
+  }
+}
