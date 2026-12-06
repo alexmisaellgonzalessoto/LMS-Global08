@@ -16,7 +16,7 @@ test("Los ZIP de Lambda contienen los receptores y sus dependencias sin archivos
   });
   const paquetes = await empaquetarLambdas({ destino });
   for (const paquete of paquetes) creados.push(paquete.ruta);
-  assert.deepEqual(paquetes.map(paquete => paquete.nombre), ["auditoria", "avisos_tareas", "recordatorios", "notificaciones", "eventos_tareas"]);
+  assert.deepEqual(paquetes.map(paquete => paquete.nombre), ["auditoria", "avisos_tareas", "recordatorios", "notificaciones", "eventos_tareas", "archivos"]);
   for (const paquete of paquetes) {
     assert.equal(paquete.controlador, "index.atenderEvento");
     assert.match(paquete.sha256, /^[0-9a-f]{64}$/);
