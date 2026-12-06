@@ -1,0 +1,87 @@
+name: Validaciones del proyecto
+
+on:
+  push:
+    branches: [deployment]
+  pull_request:
+    branches: [deployment]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validaciones-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Pruebas y paquetes del backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      AWS_EC2_METADATA_DISABLED: "true"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Obtener el codigo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Instalar las dependencias registradas
+        run: npm ci
+
+      - name: Comprobar la sintaxis del servidor
+        run: npm run comprobar
+
+      - name: Ejecutar las pruebas locales
+        run: npm test
+
+      - name: Preparar los paquetes de Lambda
+        run: npm run empaquetar:lambdas
+
+  infraestructura:
+    name: Validacion de Terraform
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      AWS_EC2_METADATA_DISABLED: "true"
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - name: Obtener el codigo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Preparar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.8"
+          terraform_wrapper: false
+
+      - name: Comprobar el formato de Terraform
+        working-directory: infra/terraform
+        run: terraform fmt -check -recursive
+
+      - name: Inicializar los proveedores sin conectar el estado remoto
+        working-directory: infra/terraform
+        run: terraform init -backend=false -input=false -lockfile=readonly
+
+      - name: Validar la configuracion de Terraform
+        working-directory: infra/terraform
+        run: terraform validate -no-color

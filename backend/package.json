@@ -15,7 +15,7 @@
     "recuperar:archivo": "node src/ejecutar_recuperacion_archivo.js",
     "empaquetar:lambdas": "node herramientas/empaquetar_lambdas.js",
     "comprobar": "node --check src/servidor.js && node --check src/autenticacion.js",
-    "test": "node --test pruebas/*.test.js"
+    "test": "node --test --test-concurrency=2 pruebas/*.test.js"
   },
   "dependencies": {
     "@aws-sdk/client-eventbridge": "3.1184.0",
