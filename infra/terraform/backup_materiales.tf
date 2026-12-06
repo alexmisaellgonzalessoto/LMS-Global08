@@ -21,6 +21,15 @@ resource "aws_iam_role_policy_attachment" "backup_materiales" {
 resource "aws_s3_bucket_notification" "materiales" {
   bucket      = aws_s3_bucket.materiales.id
   eventbridge = true
+
+  lambda_function {
+    id                  = "procesar-archivos-cargados"
+    lambda_function_arn = aws_lambda_function.procesador_archivos.arn
+    events              = ["s3:ObjectCreated:Put"]
+    filter_prefix       = "instituciones/"
+  }
+
+  depends_on = [aws_lambda_permission.s3_procesador_archivos]
 }
 
 resource "aws_backup_selection" "materiales" {
