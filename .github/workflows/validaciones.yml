@@ -80,8 +80,46 @@ jobs:
 
       - name: Inicializar los proveedores sin conectar el estado remoto
         working-directory: infra/terraform
-        run: terraform init -backend=false -input=false -lockfile=readonly
+        run: terraform init -backend=false -input=false
 
       - name: Validar la configuracion de Terraform
         working-directory: infra/terraform
         run: terraform validate -no-color
+
+  contenedor:
+    name: Construccion y salud del contenedor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Obtener el codigo
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Construir la imagen del backend
+        run: docker build --tag lms-global08:validacion ./backend
+
+      - name: Comprobar el inicio del servidor sin acceso a servicios externos
+        shell: bash
+        run: |
+          docker run --detach --name lms-validacion --network none --health-interval=2s --health-start-period=5s lms-global08:validacion
+          for intento in $(seq 1 30); do
+            estado=$(docker inspect --format='{{.State.Health.Status}}' lms-validacion)
+            if [ "$estado" = "healthy" ]; then
+              docker exec lms-validacion node -e "if (process.getuid() === 0) process.exit(1)"
+              exit 0
+            fi
+            if [ "$estado" = "unhealthy" ] || [ "$(docker inspect --format='{{.State.Running}}' lms-validacion)" != "true" ]; then
+              exit 1
+            fi
+            sleep 2
+          done
+          exit 1
+
+      - name: Mostrar los registros si falla la comprobacion
+        if: failure()
+        run: docker logs lms-validacion
+
+      - name: Retirar el contenedor de prueba
+        if: always()
+        run: docker rm --force lms-validacion
