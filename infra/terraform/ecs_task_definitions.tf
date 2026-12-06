@@ -33,6 +33,8 @@ resource "aws_ecs_task_definition" "microservicios" {
       { name = "COGNITO_CLIENT_ID", value = aws_cognito_user_pool_client.frontend.id }
       ], each.key == "tareas" ? [
       { name = "EVENTBRIDGE_BUS_ARN", value = aws_cloudwatch_event_bus.lms.arn }
+      ] : [], each.key == "archivos" ? [
+      { name = "S3_MATERIALES_BUCKET", value = aws_s3_bucket.materiales.id }
     ] : [])
 
     logConfiguration = {
@@ -50,5 +52,8 @@ resource "aws_ecs_task_definition" "microservicios" {
     Servicio = each.key
   }
 
-  depends_on = [aws_iam_role_policy_attachment.ecs_execution]
+  depends_on = [
+    aws_iam_role_policy_attachment.ecs_execution,
+    aws_iam_role_policy.archivos_materiales
+  ]
 }
