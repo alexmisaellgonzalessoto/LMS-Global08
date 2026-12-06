@@ -5,7 +5,7 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
-    "comprobar": "node --check src/cliente_api.js",
+    "comprobar": "node --check src/cliente_api.js && node --check src/sesion_cognito.js",
     "test": "node --test pruebas/*.test.js"
   }
 }
