@@ -128,6 +128,13 @@
       </div>
       <div id="panel-evaluaciones" role="tabpanel" aria-labelledby="tab-evaluaciones" tabindex="0" hidden>
         <p id="estado-evaluaciones" class="estado" role="status" aria-live="polite"></p>
+        <section id="resultado-evaluacion" aria-labelledby="titulo-resultado" tabindex="-1" hidden>
+          <h3 id="titulo-resultado"></h3>
+          <p id="estado-resultado" class="estado" role="status" aria-live="polite"></p>
+          <p id="nota-resultado" class="porcentaje-calificacion"></p>
+          <p id="fechas-resultado" class="horario-clase"></p>
+          <button id="consultar-resultado" class="boton secundario" type="button">Volver a consultar resultado</button>
+        </section>
         <ul id="lista-evaluaciones" class="lista-clases" aria-label="Evaluaciones del curso"></ul>
         <button id="mas-evaluaciones" class="boton secundario" type="button" hidden>Mostrar mas evaluaciones</button>
         <button id="reintentar-evaluaciones" class="boton secundario" type="button" hidden>Volver a intentar</button>
