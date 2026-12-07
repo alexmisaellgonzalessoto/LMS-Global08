@@ -14,7 +14,7 @@ export function validarCarga(carga, seleccion, archivoId, archivo) {
   return destino.href;
 }
 
-export function crearControlAdjuntos({ api, mostrar, solicitar = fetch, alPerderAcceso = () => {}, reloj = Date.now }) {
+export function crearControlAdjuntos({ api, mostrar, descargar = () => {}, solicitar = fetch, alPerderAcceso = () => {}, reloj = Date.now }) {
   let seleccion = null;
   let version = 0;
   let ocupada = false;
@@ -95,6 +95,23 @@ export function crearControlAdjuntos({ api, mostrar, solicitar = fetch, alPerder
   }
   return {
     limpiar, consultar,
+    descargar(archivoId) {
+      if (!seleccion || !archivos.some(a => a.id === archivoId && a.estado === "disponible")) return Promise.resolve(false);
+      return ejecutar(async vigente => {
+        const datos = await api.adjuntos(seleccion.cursoId, seleccion.tareaId, { accion: "descarga", archivoId });
+        if (!vigente()) return;
+        const descarga = datos?.descarga;
+        const destino = new URL(descarga?.url);
+        if (descarga.metodo !== "GET" || !Number.isInteger(descarga.vence_en_segundos) || descarga.vence_en_segundos < 1 || descarga.vence_en_segundos > 300 ||
+            destino.protocol !== "https:" || destino.port || destino.username || destino.password || destino.hash ||
+            !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\.s3\.us-east-2\.amazonaws\.com$/.test(destino.hostname) ||
+            destino.pathname !== `/instituciones/${seleccion.institucionId}/entregas/${seleccion.entregaId}/archivos/${archivoId}` ||
+            destino.searchParams.getAll("X-Amz-Signature").length !== 1 || !/^[a-f0-9]{64}$/i.test(destino.searchParams.get("X-Amz-Signature") || "") ||
+            destino.searchParams.getAll("X-Amz-Expires").length !== 1 || destino.searchParams.get("X-Amz-Expires") !== String(descarga.vence_en_segundos)) throw new Error();
+        descargar(destino.href);
+        publicar("La descarga del adjunto se abrio en tu navegador.");
+      });
+    },
     abrir(datos) {
       if (!datos || ![datos.cursoId, datos.tareaId, datos.entregaId, datos.institucionId].every(id => typeof id === "string" && uuid.test(id)) || !Number.isFinite(Date.parse(datos.limite))) { limpiar(); return Promise.resolve(false); }
       if (seleccion && ["cursoId", "tareaId", "entregaId", "institucionId"].every(k => seleccion[k] === datos[k])) return Promise.resolve(false);

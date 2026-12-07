@@ -311,7 +311,16 @@ async function prepararAcceso() {
     });
     descargarMaterial = archivoId => { void materiales.descargar(archivoId); };
     const calificacion = crearControlCalificacion({ api, mostrar: mostrarCalificacion, alPerderAcceso: perderAcceso });
-    const adjuntos = crearControlAdjuntos({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
+    const adjuntos = crearControlAdjuntos({ api, alPerderAcceso: perderAcceso,
+      descargar: destino => {
+        const enlace = document.createElement("a");
+        enlace.href = destino;
+        enlace.rel = "noopener noreferrer";
+        enlace.referrerPolicy = "no-referrer";
+        document.body.append(enlace);
+        enlace.click();
+        enlace.remove();
+      }, mostrar: vista => {
       document.getElementById("adjuntos-entrega").hidden = !vista.activa;
       document.getElementById("estado-adjuntos").textContent = vista.mensaje;
       document.getElementById("archivo-entrega").disabled = vista.ocupada || !vista.editable;
@@ -327,6 +336,14 @@ async function prepararAcceso() {
       for (const archivo of vista.archivos) {
         const fila = document.createElement("li");
         fila.textContent = `${archivo.nombre_original} - ${archivo.tamano_bytes} bytes - ${archivo.estado}`;
+        if (archivo.estado === "disponible") {
+          const boton = document.createElement("button");
+          boton.type = "button";
+          boton.textContent = "Descargar archivo";
+          boton.disabled = vista.ocupada;
+          boton.addEventListener("click", () => { void adjuntos.descargar(archivo.id); });
+          fila.append(boton);
+        }
         if (archivo.estado === "pendiente") {
           const boton = document.createElement("button");
           boton.type = "button";

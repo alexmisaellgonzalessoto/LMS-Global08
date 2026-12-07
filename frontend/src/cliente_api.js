@@ -83,6 +83,7 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
         const { nombre_original, tipo_contenido, tamano_bytes } = metadatos;
         return consultar(ruta, null, { metodo: "POST", contenido: { nombre_original, tipo_contenido, tamano_bytes } });
       }
+      if (archivoId && accion === "descarga") return consultar(`${ruta}/${archivoId}/descarga`);
       if (!archivoId || !["carga", "confirmacion"].includes(accion)) return Promise.reject(new ErrorApi(400));
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
