@@ -242,7 +242,7 @@
           <button id="mas-preguntas-docente" class="boton secundario" type="button" hidden>Mostrar mas preguntas</button>
           <form id="formulario-pregunta">
             <fieldset id="campos-pregunta">
-              <legend>Agregar una pregunta al borrador</legend>
+              <legend id="modo-pregunta">Agregar una pregunta al borrador</legend>
               <label>Enunciado <textarea id="enunciado-pregunta" maxlength="4000" rows="4" required></textarea></label>
               <label>Posicion <input id="orden-pregunta" type="number" min="1" max="2147483647" step="1" required></label>
               <label>Puntaje <input id="puntaje-pregunta" type="number" min="0.01" max="99999.99" step="0.01" required></label>
@@ -252,10 +252,11 @@
               <div id="fila-opcion-2"><label>Opcion 3 <textarea id="texto-opcion-2" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-2" name="correcta-pregunta" type="radio" value="2"> Esta es la respuesta correcta</label></div>
               <div id="fila-opcion-3"><label>Opcion 4 <textarea id="texto-opcion-3" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-3" name="correcta-pregunta" type="radio" value="3"> Esta es la respuesta correcta</label></div>
               <div id="fila-opcion-4"><label>Opcion 5 <textarea id="texto-opcion-4" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-4" name="correcta-pregunta" type="radio" value="4"> Esta es la respuesta correcta</label></div>
-              <div id="fila-opcion-5"><label>Opcion 6 <textarea id="texto-opcion-5" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-5" name="correcta-pregunta" type="radio" value="5"> Esta es la respuesta correcta</label></div>              <button class="boton principal" type="submit">Guardar pregunta</button>
+              <div id="fila-opcion-5"><label>Opcion 6 <textarea id="texto-opcion-5" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-5" name="correcta-pregunta" type="radio" value="5"> Esta es la respuesta correcta</label></div>              <button id="guardar-pregunta" class="boton principal" type="submit">Guardar pregunta</button>
             </fieldset>
           </form>
           <button id="nueva-pregunta" class="boton secundario" type="button" hidden>Preparar otra pregunta</button>
+          <button id="cancelar-edicion-pregunta" class="volver-cursos" type="button" hidden>Descartar seleccion de edicion</button>
         </section>
         <section id="gestion-evaluacion" aria-labelledby="titulo-gestion-evaluacion" hidden>
           <button id="cerrar-gestion-evaluacion" class="volver-cursos" type="button">Cerrar formulario de evaluacion</button>

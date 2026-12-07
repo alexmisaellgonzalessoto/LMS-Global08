@@ -4,6 +4,7 @@ export function crearGestionPreguntas({ api, mostrar, alCambiar = () => {}, alPe
   let seleccion = null, preguntas = [], siguiente = null, iniciada = false, ocupada = false, incierta = false, guardada = null, version = 0, borrador = vacio();
   let ultima = { estado: "inactiva", mensaje: "" };
   let publicacionIncierta = false;
+  let editando = null;
   const sinGuardar = () => !guardada && (borrador.enunciado.trim() !== "" || borrador.opciones.some(o => o.trim() !== "") || borrador.correcta !== "");
   const puedePublicar = () => !!seleccion && !seleccion.publicada && Date.parse(seleccion.abre_en) > reloj() && iniciada && siguiente === null && preguntas.length > 0 &&
     !ocupada && !incierta && !publicacionIncierta && !sinGuardar();
@@ -12,9 +13,10 @@ export function crearGestionPreguntas({ api, mostrar, alCambiar = () => {}, alPe
     mostrar({ activa: seleccion !== null, titulo: seleccion?.titulo || "", ocupada, incierta, estado, mensaje, siguiente,
       preguntas: preguntas.map(p => ({ ...p, opciones: p.opciones.map(o => ({ ...o })) })), borrador: { ...borrador, opciones: [...borrador.opciones] }, guardada,
       publicada: seleccion?.publicada === true, publicacionIncierta, puedePublicar: puedePublicar(),
+      editando, puedeElegir: !!seleccion && iniciada && !ocupada && !incierta && !publicacionIncierta && !seleccion.publicada && Date.parse(seleccion.abre_en) > reloj(),
       editable: !!seleccion && !ocupada && !incierta && !publicacionIncierta && !guardada && !seleccion.publicada && Date.parse(seleccion.abre_en) > reloj() });
   }
-  function limpiar() { version++; seleccion = guardada = null; preguntas = []; siguiente = null; iniciada = ocupada = incierta = publicacionIncierta = false; borrador = vacio(); publicar("inactiva", ""); }
+  function limpiar() { version++; seleccion = guardada = editando = null; preguntas = []; siguiente = null; iniciada = ocupada = incierta = publicacionIncierta = false; borrador = vacio(); publicar("inactiva", ""); }
   function interpretar(p) {
     if (!p || !uuid(p.id) || typeof p.enunciado !== "string" || !p.enunciado.trim() || p.enunciado.length > 4000 || !Number.isInteger(p.orden) || p.orden < 1 || p.orden > 2147483647 ||
         typeof p.puntaje !== "number" || !Number.isFinite(p.puntaje) || p.puntaje <= 0 || p.puntaje > 99999.99 || Number(p.puntaje.toFixed(2)) !== p.puntaje ||
@@ -52,7 +54,7 @@ export function crearGestionPreguntas({ api, mostrar, alCambiar = () => {}, alPe
           (datos.siguiente !== null && (datos.siguiente !== pagina.at(-1)?.id || (!reiniciar && datos.siguiente === siguiente)))) throw new Error();
       preguntas = todas; siguiente = datos.siguiente; iniciada = true;
       if (incierta && siguiente === null) {
-        const encontrada = preguntas.find(p => p.orden === Number(borrador.orden) && p.enunciado === borrador.enunciado.trim() && p.puntaje === Number(borrador.puntaje) &&
+        const encontrada = preguntas.find(p => (!editando || p.id === editando) && p.orden === Number(borrador.orden) && p.enunciado === borrador.enunciado.trim() && p.puntaje === Number(borrador.puntaje) &&
           p.opciones.length === borrador.opciones.length && p.opciones.every((o, i) => o.texto === borrador.opciones[i].trim() && o.correcta === (i === Number(borrador.correcta))));
         guardada = encontrada?.id || null; incierta = false;
       }
@@ -61,6 +63,13 @@ export function crearGestionPreguntas({ api, mostrar, alCambiar = () => {}, alPe
   }
   return {
     limpiar, cargar,
+    elegirPregunta(id) {
+      if (!seleccion || !iniciada || ocupada || incierta || publicacionIncierta || seleccion.publicada || Date.parse(seleccion.abre_en) <= reloj()) return false;
+      const p = preguntas.find(p => p.id === id); if (!p) return false;
+      editando = p.id; guardada = null;
+      borrador = { enunciado: p.enunciado, orden: String(p.orden), puntaje: String(p.puntaje), opciones: p.opciones.map(o => o.texto), correcta: String(p.opciones.findIndex(o => o.correcta)) };
+      publicar("lista", "Pregunta seleccionada para editar. Guarda los cambios o descarta la edicion antes de publicar."); return true;
+    },
     publicarEvaluacion(confirmada = false) {
       if (confirmada !== true || !puedePublicar()) return Promise.resolve(false);
       return ejecutar(async vigente => {
@@ -89,7 +98,7 @@ export function crearGestionPreguntas({ api, mostrar, alCambiar = () => {}, alPe
     },
     nueva() {
       if (!seleccion || ocupada || incierta || publicacionIncierta) return false;
-      guardada = null; borrador = vacio(); publicar("lista", "Completa una nueva pregunta y elige una posicion libre."); return true;
+      editando = guardada = null; borrador = vacio(); publicar("lista", "Completa una nueva pregunta y elige una posicion libre."); return true;
     },
     guardar() {
       if (!seleccion || ocupada || incierta || publicacionIncierta || guardada || seleccion.publicada || Date.parse(seleccion.abre_en) <= reloj()) return Promise.resolve(false);
@@ -100,9 +109,10 @@ export function crearGestionPreguntas({ api, mostrar, alCambiar = () => {}, alPe
       return ejecutar(async vigente => {
         incierta = true;
         const contenido = { enunciado: borrador.enunciado, orden, puntaje, opciones: borrador.opciones.map((texto, i) => ({ texto, correcta: i === correcta })) };
-        const datos = await api.agregarPregunta(seleccion.cursoId, seleccion.id, contenido); if (!vigente()) return;
+        const datos = editando ? await api.editarPregunta(seleccion.cursoId, seleccion.id, editando, contenido)
+          : await api.agregarPregunta(seleccion.cursoId, seleccion.id, contenido); if (!vigente()) return;
         const p = interpretar(datos?.pregunta);
-        if (p.enunciado !== contenido.enunciado.trim() || p.orden !== orden || p.puntaje !== puntaje || p.opciones.length !== contenido.opciones.length ||
+        if ((editando && p.id !== editando) || p.enunciado !== contenido.enunciado.trim() || p.orden !== orden || p.puntaje !== puntaje || p.opciones.length !== contenido.opciones.length ||
             p.opciones.some((o, i) => o.texto !== contenido.opciones[i].texto.trim() || o.correcta !== contenido.opciones[i].correcta)) throw new Error();
         incierta = false; guardada = p.id; iniciada = false; siguiente = null;
         publicar("lista", "Pregunta guardada y confirmada. Actualiza el listado para revisarla antes de publicar o prepara una nueva pregunta.");

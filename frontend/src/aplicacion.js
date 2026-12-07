@@ -652,6 +652,10 @@ async function prepararAcceso() {
         : vista.publicacionIncierta ? "Publicacion pendiente de comprobar. Actualiza las evaluaciones y vuelve a abrir esta evaluacion."
         : "Consulta todas las paginas de preguntas y guarda las preguntas pendientes antes de publicar.";
       document.getElementById("campos-pregunta").disabled = !vista.editable;
+      document.getElementById("modo-pregunta").textContent = vista.editando ? "Editar pregunta del borrador" : "Agregar una pregunta al borrador";
+      document.getElementById("guardar-pregunta").textContent = vista.editando ? "Guardar cambios de la pregunta" : "Guardar pregunta";
+      document.getElementById("cancelar-edicion-pregunta").hidden = vista.editando === null;
+      document.getElementById("cancelar-edicion-pregunta").disabled = vista.ocupada || vista.incierta || vista.publicacionIncierta;
       document.getElementById("nueva-pregunta").hidden = vista.guardada === null;
       document.getElementById("nueva-pregunta").disabled = vista.ocupada;
       document.getElementById("mas-preguntas-docente").hidden = vista.siguiente === null;
@@ -674,7 +678,13 @@ async function prepararAcceso() {
         const puntaje = document.createElement("p"); puntaje.textContent = `${p.puntaje} puntos`;
         const opciones = document.createElement("ul");
         for (const o of p.opciones) { const opcion = document.createElement("li"); opcion.textContent = `${o.texto}${o.correcta ? " (Correcta)" : ""}`; opciones.append(opcion); }
-        fila.append(titulo, puntaje, opciones); return fila;
+        const editar = document.createElement("button"); editar.type = "button"; editar.className = "boton secundario";
+        editar.textContent = "Editar pregunta"; editar.disabled = !vista.puedeElegir;
+        editar.setAttribute("aria-label", `Editar pregunta ${p.orden}`);
+        editar.addEventListener("click", () => {
+          if (gestionPreguntas.elegirPregunta(p.id)) document.getElementById("enunciado-pregunta").focus();
+        });
+        fila.append(titulo, puntaje, opciones, editar); return fila;
       }));
     } });
     abrirPreguntas = evaluacion => {
@@ -694,6 +704,7 @@ async function prepararAcceso() {
     });
     document.getElementById("formulario-pregunta").addEventListener("submit", evento => { evento.preventDefault(); editarPregunta(); void gestionPreguntas.guardar(); });
     document.getElementById("nueva-pregunta").addEventListener("click", () => { gestionPreguntas.nueva(); });
+    document.getElementById("cancelar-edicion-pregunta").addEventListener("click", () => { gestionPreguntas.nueva(); });
     document.getElementById("publicar-evaluacion").addEventListener("click", () => {
       if (document.getElementById("confirmar-publicacion-evaluacion").checked) void gestionPreguntas.publicarEvaluacion(true);
       else document.getElementById("estado-gestion-preguntas").textContent = "Confirma primero que quieres publicar la evaluacion para los estudiantes.";
