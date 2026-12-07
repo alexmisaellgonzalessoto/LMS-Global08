@@ -19,3 +19,5 @@ terraform.rc
 credentials
 *.pem
 *.key
+
+frontend/dist/
