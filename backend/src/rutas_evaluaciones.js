@@ -22,7 +22,7 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
   }
   try {
     if (edicionEvaluacion) {
-      const contenido = await leerJson(solicitud);
+      const contenido = await leerJson(solicitud, { limite: 32768 });
       const datos = await servicio.editar(solicitud.tokenAcceso, solicitud.usuario.id, edicionEvaluacion[1], edicionEvaluacion[2], contenido);
       respuesta.writeHead(datos ? 200 : 404);
       respuesta.end(JSON.stringify(datos ? { evaluacion: datos } : { mensaje: "Evaluacion o curso no encontrado." }));
@@ -105,7 +105,7 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
       return true;
     }
     if (solicitud.method === "POST") {
-      const contenido = await leerJson(solicitud);
+      const contenido = await leerJson(solicitud, { limite: 32768 });
       const evaluacion = await servicio.crear(solicitud.tokenAcceso, solicitud.usuario.id, curso[1], contenido);
       respuesta.writeHead(evaluacion ? 201 : 404);
       respuesta.end(JSON.stringify(evaluacion ? { evaluacion } : { mensaje: "Curso no encontrado." }));
@@ -122,7 +122,7 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio de evaluaciones no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
       : estado === 409 ? (edicionEvaluacion ? "Solo se editan borradores antes de su apertura." : resultadosCurso ? "Los resultados requieren una evaluacion cerrada." : resultado ? "El resultado requiere un intento finalizado y una evaluacion cerrada." : finalizacion ? "El intento no puede finalizarse antes de la apertura o sin preguntas." : cuestionario || respuestaIntento ? "El intento esta finalizado o fuera del horario permitido." : intento ? "La evaluacion no esta dentro de su horario de disponibilidad." : publicacion ? "La evaluacion requiere preguntas completas y una apertura futura." : "La evaluacion no admite cambios o la posicion de la pregunta ya esta ocupada.")
-      : estado === 413 ? "El contenido supera el limite de 4096 bytes."
+      : estado === 413 ? "El contenido supera el limite permitido."
       : estado === 415 ? "Se requiere contenido JSON." : "No se pudo autorizar el acceso a las evaluaciones." }));
   }
   return true;

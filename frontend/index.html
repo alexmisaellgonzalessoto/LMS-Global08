@@ -228,6 +228,20 @@
       </div>
       <div id="panel-evaluaciones" role="tabpanel" aria-labelledby="tab-evaluaciones" tabindex="0" hidden>
         <p id="estado-evaluaciones" class="estado" role="status" aria-live="polite"></p>
+        <button id="nueva-evaluacion" class="boton secundario" type="button" hidden>Crear evaluacion en borrador</button>
+        <button id="actualizar-lista-evaluaciones" class="volver-cursos" type="button">Actualizar evaluaciones</button>
+        <section id="gestion-evaluacion" aria-labelledby="titulo-gestion-evaluacion" hidden>
+          <button id="cerrar-gestion-evaluacion" class="volver-cursos" type="button">Cerrar formulario de evaluacion</button>
+          <h3 id="titulo-gestion-evaluacion" tabindex="-1">Crear o editar borrador de evaluacion</h3>
+          <p id="estado-gestion-evaluacion" class="estado" role="status" aria-live="polite"></p>
+          <form id="formulario-evaluacion">
+            <label>Titulo <input id="titulo-evaluacion-nueva" maxlength="200" required></label>
+            <label>Descripcion <textarea id="descripcion-evaluacion-nueva" maxlength="4000" rows="4"></textarea></label>
+            <label>Apertura en horario de Peru (UTC-5) <input id="apertura-evaluacion-nueva" type="datetime-local" required></label>
+            <label>Cierre en horario de Peru (UTC-5) <input id="cierre-evaluacion-nueva" type="datetime-local" required></label>
+            <button id="guardar-evaluacion" class="boton principal" type="submit">Guardar borrador de evaluacion</button>
+          </form>
+        </section>
         <section id="resultados-docente" aria-labelledby="titulo-resultados-docente" hidden>
           <button id="cerrar-resultados-docente" class="volver-cursos" type="button">Cerrar resultados</button>
           <h3 id="titulo-resultados-docente" tabindex="-1"></h3>

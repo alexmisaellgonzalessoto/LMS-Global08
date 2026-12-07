@@ -187,7 +187,8 @@ test("El listado de evaluaciones respeta inscripciones y no expone preguntas ni 
       assert.equal((await crear(curso, contenido)).status, 400);
     }
     assert.equal((await crear("invalido")).status, 400);
-    assert.equal((await crear(curso, { ...contenidoEvaluacion, descripcion: "x".repeat(5000) })).status, 413);
+    assert.equal((await crear(curso, { ...contenidoEvaluacion, descripcion: "x".repeat(4001) })).status, 400);
+    assert.equal((await crear(curso, { ...contenidoEvaluacion, descripcion: "x".repeat(40000) })).status, 413);
     const url = `${base}/api/evaluaciones/cursos/${curso}`;
     assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{invalido" })).status, 400);
     assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body: "Examen" })).status, 415);

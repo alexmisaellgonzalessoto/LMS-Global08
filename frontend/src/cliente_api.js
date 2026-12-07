@@ -92,6 +92,14 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    guardarEvaluacion(cursoId, evaluacionId, titulo, descripcion, apertura, cierre) {
+      const horario = valor => typeof valor === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(valor) && Number.isFinite(Date.parse(valor));
+      if (typeof cursoId !== "string" || !uuid.test(cursoId) || (evaluacionId !== null && (typeof evaluacionId !== "string" || !uuid.test(evaluacionId))) ||
+          typeof titulo !== "string" || !titulo.trim() || titulo.trim().length > 200 || typeof descripcion !== "string" || descripcion.length > 4000 ||
+          !horario(apertura) || !horario(cierre) || Date.parse(cierre) <= Date.parse(apertura)) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/evaluaciones/cursos/${cursoId}${evaluacionId ? `/${evaluacionId}` : ""}`, null,
+        { metodo: evaluacionId ? "PUT" : "POST", contenido: { titulo, descripcion, abre_en: apertura, cierra_en: cierre } });
+    },
     guardarClase(cursoId, claseId, titulo, descripcion, inicio, fin) {
       const horario = valor => typeof valor === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(valor) && Number.isFinite(Date.parse(valor));
       if (typeof cursoId !== "string" || !uuid.test(cursoId) || (claseId !== null && (typeof claseId !== "string" || !uuid.test(claseId))) ||
