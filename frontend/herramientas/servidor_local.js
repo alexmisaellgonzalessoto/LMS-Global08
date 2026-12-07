@@ -8,7 +8,7 @@ const rutas = new Map([
   ["/acceso/retorno", ["index.html", "text/html; charset=utf-8"]],
   ["/estilos.css", ["estilos.css", "text/css; charset=utf-8"]],
   ["/configuracion.json", ["configuracion.json", "application/json; charset=utf-8"]],
-  ...["aplicacion", "control_acceso", "control_cursos", "cliente_api", "sesion_cognito"].map(nombre => [`/src/${nombre}.js`, [`src/${nombre}.js`, "text/javascript; charset=utf-8"]])
+  ...["aplicacion", "control_acceso", "control_cursos", "control_clases", "cliente_api", "sesion_cognito"].map(nombre => [`/src/${nombre}.js`, [`src/${nombre}.js`, "text/javascript; charset=utf-8"]])
 ]);
 
 export function crearAtendedorInterfaz({ leer = readFile } = {}) {

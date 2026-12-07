@@ -2,6 +2,11 @@ import { crearSesionCognito } from "./sesion_cognito.js";
 import { crearClienteApi } from "./cliente_api.js";
 import { crearControlAcceso } from "./control_acceso.js";
 import { crearControlCursos } from "./control_cursos.js";
+import { crearControlClases } from "./control_clases.js";
+
+let abrirCurso = () => {};
+let cursoVisible = null;
+const horarioPeru = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "short" });
 
 const ingresar = document.getElementById("ingresar");
 const salir = document.getElementById("salir");
@@ -46,6 +51,14 @@ function mostrarCursos(vista) {
       campo.textContent = texto;
       tarjeta.append(campo);
     }
+    const abrir = document.createElement("button");
+    abrir.type = "button";
+    abrir.className = "boton secundario abrir-curso";
+    abrir.textContent = "Ver clases";
+    abrir.dataset.cursoId = curso.id;
+    abrir.setAttribute("aria-label", `Ver clases de ${curso.nombre}`);
+    abrir.addEventListener("click", () => { abrirCurso(curso); });
+    tarjeta.append(abrir);
     elemento.append(tarjeta);
     return elemento;
   });
@@ -61,6 +74,53 @@ function mostrarCursos(vista) {
   reintentar.hidden = vista.estado !== "error";
 }
 
+function mostrarClases(vista) {
+  const seleccionada = vista.curso !== null;
+  document.getElementById("contenido-aula").hidden = seleccionada;
+  document.getElementById("contenido-curso").hidden = !seleccionada;
+  document.getElementById("titulo-curso").textContent = vista.curso?.nombre || "";
+  document.getElementById("codigo-curso").textContent = vista.curso?.codigo || "";
+  const lista = document.getElementById("lista-clases");
+  lista.replaceChildren(...vista.clases.map(clase => {
+    const elemento = document.createElement("li");
+    elemento.className = "tarjeta-clase";
+    const titulo = document.createElement("h2");
+    titulo.textContent = clase.titulo;
+    const horario = document.createElement("p");
+    horario.className = "horario-clase";
+    const inicio = document.createElement("time");
+    inicio.dateTime = clase.inicio;
+    inicio.textContent = horarioPeru.format(new Date(clase.inicio));
+    const fin = document.createElement("time");
+    fin.dateTime = clase.fin;
+    fin.textContent = horarioPeru.format(new Date(clase.fin));
+    horario.append(inicio, " a ", fin);
+    const descripcion = document.createElement("p");
+    descripcion.className = "descripcion-curso";
+    descripcion.textContent = clase.descripcion || "Sin descripci�n.";
+    elemento.append(titulo, horario, descripcion);
+    return elemento;
+  }));
+  lista.setAttribute("aria-busy", String(vista.estado === "cargando"));
+  const mensaje = document.getElementById("estado-clases");
+  mensaje.textContent = vista.mensaje;
+  mensaje.classList.toggle("estado--error", ["error", "no_disponible"].includes(vista.estado));
+  const mas = document.getElementById("mas-clases");
+  mas.hidden = vista.siguiente === null || vista.estado === "error";
+  mas.disabled = vista.estado === "cargando";
+  document.getElementById("reintentar-clases").hidden = vista.estado !== "error";
+  if (seleccionada) {
+    document.title = `${vista.curso.nombre} | LMS Global08`;
+    document.querySelector(".saltar").href = "#contenido-curso";
+    if (cursoVisible !== vista.curso.id) document.getElementById("titulo-curso").focus();
+  } else if (!document.getElementById("aula").hidden) {
+    document.title = "Mis cursos | LMS Global08";
+    document.querySelector(".saltar").href = "#contenido-aula";
+    if (cursoVisible) document.querySelector(`[data-curso-id="${cursoVisible}"]`)?.focus();
+  }
+  cursoVisible = vista.curso?.id ?? null;
+}
+
 async function prepararAcceso() {
   try {
     const respuesta = await fetch("/configuracion.json", { cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(5000) });
@@ -72,20 +132,24 @@ async function prepararAcceso() {
       origen: window.location.origin, permitirLocal
     });
     const api = crearClienteApi({ urlBase: configuracion.api_base, obtenerToken: sesion.obtenerToken, permitirLocal });
-    const cursos = crearControlCursos({
-      api, mostrar: mostrarCursos,
-      alPerderAcceso: codigo => {
-        try { sesion.cerrarSesion(); } catch {}
-        cursos.limpiar();
-        mostrar({ estado: "error", mensaje: codigo === 401
-          ? "Tu sesi�n venci�. Ingresa nuevamente para continuar."
-          : "No tienes acceso a los cursos. Consulta al responsable de tu instituci�n." });
-      }
-    });
+    function perderAcceso(codigo) {
+      try { sesion.cerrarSesion(); } catch {}
+      clases.limpiar();
+      cursos.limpiar();
+      mostrar({ estado: "error", mensaje: codigo === 401
+        ? "Tu sesi�n venci�. Ingresa nuevamente para continuar."
+        : "No tienes acceso a los cursos. Consulta al responsable de tu instituci�n." });
+    }
+    const clases = crearControlClases({ api, mostrar: mostrarClases, alPerderAcceso: perderAcceso });
+    const cursos = crearControlCursos({ api, mostrar: mostrarCursos, alPerderAcceso: perderAcceso });
+    abrirCurso = curso => { void clases.abrir(curso); };
     const control = crearControlAcceso({
       sesion, api,
       mostrar: vista => {
-        if (vista.estado !== "autenticada") cursos.limpiar();
+        if (vista.estado !== "autenticada") {
+          clases.limpiar();
+          cursos.limpiar();
+        }
         mostrar(vista);
         if (vista.estado === "autenticada") void cursos.cargar();
       },
@@ -97,6 +161,9 @@ async function prepararAcceso() {
     document.getElementById("salir-aula").addEventListener("click", () => { control.salir(); });
     document.getElementById("mas-cursos").addEventListener("click", () => { void cursos.cargar(); });
     document.getElementById("reintentar-cursos").addEventListener("click", () => { void cursos.cargar(); });
+    document.getElementById("volver-cursos").addEventListener("click", () => { clases.limpiar(); });
+    document.getElementById("mas-clases").addEventListener("click", () => { void clases.cargar(); });
+    document.getElementById("reintentar-clases").addEventListener("click", () => { void clases.cargar(); });
     mostrar({ estado: "lista", mensaje: "Usa tu cuenta institucional para continuar." });
     if (esRetorno) await control.completar(direccionInicial);
   } catch {
