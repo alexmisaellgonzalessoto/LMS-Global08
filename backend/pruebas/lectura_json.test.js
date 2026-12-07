@@ -46,10 +46,10 @@ test("La ruta de entrega usa el limite ampliado y conserva el contrato del servi
   assert.deepEqual(JSON.parse(salida.cuerpo), { entrega: { id: "entrega-prueba" } });
 });
 
-test("Las otras rutas de tareas mantienen su limite y rechaza limites no acotados", async () => {
+test("La publicacion mantiene el limite predeterminado y rechaza limites no acotados", async () => {
   const salida = respuesta();
-  await atenderTareas(solicitud({ titulo: "a".repeat(5000) }), salida, "/api/tareas/cursos/curso-prueba/tarea-prueba", {
-    editar: async () => { assert.fail("No debe ejecutar el servicio"); }
+  await atenderTareas(solicitud({ titulo: "a".repeat(5000) }), salida, "/api/tareas/cursos/curso-prueba/tarea-prueba/publicacion", {
+    publicar: async () => { assert.fail("No debe ejecutar el servicio"); }
   });
   assert.equal(salida.estado, 413);
   for (const limite of [0, -1, 131073, Infinity, "4096"]) {
