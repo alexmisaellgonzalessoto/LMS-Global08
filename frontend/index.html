@@ -48,9 +48,25 @@
   <main class="aula" id="aula" hidden>
     <header class="cabecera-aula">
       <span class="marca"><span class="simbolo" aria-hidden="true">G<span>08</span></span><span>LMS Global08</span></span>
+      <button id="abrir-perfil" class="salir-aula" type="button">Mi perfil</button>
       <button id="abrir-usuarios" class="salir-aula" type="button" hidden>Usuarios</button>
       <button id="abrir-notificaciones" class="salir-aula" type="button">Notificaciones</button><div class="cuenta-aula"><span id="nombre-aula"></span><button class="salir-aula" id="salir-aula" type="button">Cerrar sesión</button></div>
     </header>
+    <section id="perfil-aula" class="contenido-aula" aria-labelledby="titulo-perfil" hidden>
+      <button id="cerrar-perfil" class="volver-cursos" type="button">Cerrar mi perfil</button>
+      <h2 id="titulo-perfil" tabindex="-1">Mi perfil</h2>
+      <p id="correo-perfil"></p>
+      <p id="roles-perfil"></p>
+      <p id="estado-perfil" class="estado" role="status" aria-live="polite"></p>
+      <form id="formulario-perfil">
+        <fieldset id="campos-perfil" disabled>
+          <legend>Nombre de la cuenta</legend>
+          <label>Nombre <input id="nombre-perfil" maxlength="200" autocomplete="name" required></label>
+          <button class="boton principal" type="submit">Guardar nombre</button>
+        </fieldset>
+      </form>
+      <button id="actualizar-perfil" class="boton secundario" type="button">Actualizar consulta del perfil</button>
+    </section>
     <section id="usuarios-aula" class="contenido-aula" aria-labelledby="titulo-usuarios" hidden>
       <button id="cerrar-usuarios" class="volver-cursos" type="button">Cerrar consulta de usuarios</button>
       <h2 id="titulo-usuarios" tabindex="-1">Usuarios de mi institucion</h2>

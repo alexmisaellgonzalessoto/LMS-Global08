@@ -1,3 +1,4 @@
+import { crearGestionPerfil } from "./gestion_perfil.js";
 import { crearConsultaUsuarios } from "./consulta_usuarios.js";
 import { crearSesionCognito } from "./sesion_cognito.js";
 import { crearClienteApi } from "./cliente_api.js";
@@ -414,6 +415,29 @@ async function prepararAcceso() {
       origen: window.location.origin, permitirLocal
     });
     const api = crearClienteApi({ urlBase: configuracion.api_base, obtenerToken: sesion.obtenerToken, permitirLocal });
+    const miPerfil = crearGestionPerfil({ api, alPerderAcceso: perderAcceso, alCambiar: perfil => {
+      perfilActivo = perfil;
+      document.getElementById("nombre-aula").textContent = perfil.nombre;
+      document.getElementById("nombre-usuario").textContent = perfil.nombre;
+      const gestiona = perfil.roles.some(r => ["administradores", "responsables_institucion"].includes(r));
+      document.getElementById("abrir-usuarios").hidden = !gestiona;
+      document.getElementById("nuevo-curso").hidden = !gestiona;
+      if (!gestiona) usuariosAdmin.limpiar();
+    }, mostrar: vista => {
+      document.getElementById("perfil-aula").hidden = !vista.activa;
+      document.getElementById("estado-perfil").textContent = vista.mensaje;
+      document.getElementById("campos-perfil").disabled = vista.ocupada || vista.incierto || !vista.perfil;
+      document.getElementById("actualizar-perfil").disabled = vista.ocupada;
+      document.getElementById("correo-perfil").textContent = vista.perfil?.correo || "";
+      const etiquetas = { administradores: "Administrador", responsables_institucion: "Responsable de institucion", docentes: "Docente", estudiantes: "Estudiante" };
+      document.getElementById("roles-perfil").textContent = vista.perfil ? "Roles: " + (vista.perfil.roles.map(r => etiquetas[r]).join(", ") || "Sin roles asignados") : "";
+      if (vista.perfil && vista.estado === "lista") document.getElementById("nombre-perfil").value = vista.perfil.nombre;
+      if (!vista.activa) document.getElementById("nombre-perfil").value = "";
+    } });
+    document.getElementById("abrir-perfil").addEventListener("click", () => { void miPerfil.abrir(); document.getElementById("titulo-perfil").focus(); });
+    document.getElementById("cerrar-perfil").addEventListener("click", () => { miPerfil.limpiar(); document.getElementById("abrir-perfil").focus(); });
+    document.getElementById("actualizar-perfil").addEventListener("click", () => { void miPerfil.cargar(); });
+    document.getElementById("formulario-perfil").addEventListener("submit", evento => { evento.preventDefault(); void miPerfil.guardar(document.getElementById("nombre-perfil").value); });
     const usuariosAdmin = crearConsultaUsuarios({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
       document.getElementById("usuarios-aula").hidden = !vista.activa;
       document.getElementById("estado-usuarios").textContent = vista.mensaje;
@@ -512,7 +536,7 @@ async function prepararAcceso() {
       tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultadosDocente.limpiar(); resultado.limpiar(); intento.limpiar();
       materiales.limpiar();
       entrega.limpiar();
-      cursos.limpiar(); gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); usuariosAdmin.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
+      cursos.limpiar(); gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); usuariosAdmin.limpiar(); miPerfil.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
       mostrar({ estado: "error", mensaje: codigo === 401
         ? "Tu sesión venció. Ingresa nuevamente para continuar."
         : "No tienes acceso a los cursos. Consulta al responsable de tu institución." });
@@ -1107,7 +1131,7 @@ async function prepararAcceso() {
           tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultadosDocente.limpiar(); resultado.limpiar(); intento.limpiar();
           materiales.limpiar();
           entrega.limpiar();
-          cursos.limpiar(); gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); usuariosAdmin.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
+          cursos.limpiar(); gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); usuariosAdmin.limpiar(); miPerfil.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
         }
         mostrar(vista);
         if (vista.estado === "autenticada") void cursos.cargar();

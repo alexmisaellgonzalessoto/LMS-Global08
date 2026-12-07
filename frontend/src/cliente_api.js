@@ -103,6 +103,10 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       if (!archivoId || !["carga", "confirmacion"].includes(accion)) return Promise.reject(new ErrorApi(400));
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
+    actualizarNombre(nombre) {
+      if (typeof nombre !== "string" || !nombre.trim() || nombre.trim().length > 200) return Promise.reject(new ErrorApi(400));
+      return consultar("/api/usuarios/perfil", null, { metodo: "PATCH", contenido: { nombre: nombre.trim() } });
+    },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
     cargarMaterial(cursoId, { accion, archivoId = null, metadatos } = {}) {
       if (typeof cursoId !== "string" || !uuid.test(cursoId)) return Promise.reject(new ErrorApi(400));
