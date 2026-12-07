@@ -109,6 +109,20 @@
       </div>
       <div id="panel-clases" role="tabpanel" aria-labelledby="tab-clases" tabindex="0">
       <p class="estado" id="estado-clases" role="status" aria-live="polite" aria-atomic="true"></p>
+      <button id="nueva-clase" class="boton secundario" type="button" hidden>Programar clase</button>
+      <button id="actualizar-lista-clases" class="volver-cursos" type="button">Actualizar clases</button>
+      <section id="gestion-clase" aria-labelledby="titulo-gestion-clase" hidden>
+        <button id="cerrar-gestion-clase" class="volver-cursos" type="button">Cerrar formulario de clase</button>
+        <h3 id="titulo-gestion-clase" tabindex="-1">Programar o editar clase</h3>
+        <p id="estado-gestion-clase" class="estado" role="status" aria-live="polite"></p>
+        <form id="formulario-clase">
+          <label>Titulo <input id="titulo-clase-nueva" maxlength="200" required></label>
+          <label>Descripcion <textarea id="descripcion-clase-nueva" maxlength="4000" rows="4"></textarea></label>
+          <label>Inicio en horario de Peru (UTC-5) <input id="inicio-clase-nueva" type="datetime-local" required></label>
+          <label>Fin en horario de Peru (UTC-5) <input id="fin-clase-nueva" type="datetime-local" required></label>
+          <button id="guardar-clase" class="boton principal" type="submit">Guardar clase</button>
+        </form>
+      </section>
       <section id="sesion-clase" aria-labelledby="titulo-sesion" tabindex="-1" hidden>
         <h3 id="titulo-sesion"></h3>
         <p id="estado-sesion" class="estado" role="status" aria-live="polite"></p>

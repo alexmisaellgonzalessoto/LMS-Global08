@@ -92,6 +92,14 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    guardarClase(cursoId, claseId, titulo, descripcion, inicio, fin) {
+      const horario = valor => typeof valor === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(valor) && Number.isFinite(Date.parse(valor));
+      if (typeof cursoId !== "string" || !uuid.test(cursoId) || (claseId !== null && (typeof claseId !== "string" || !uuid.test(claseId))) ||
+          typeof titulo !== "string" || !titulo.trim() || titulo.trim().length > 200 || typeof descripcion !== "string" || descripcion.length > 4000 ||
+          !horario(inicio) || !horario(fin) || Date.parse(fin) <= Date.parse(inicio)) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/academico/cursos/${cursoId}/clases${claseId ? `/${claseId}` : ""}`, null,
+        { metodo: claseId ? "PUT" : "POST", contenido: { titulo, descripcion, inicio, fin } });
+    },
     retirarParticipante(cursoId, usuarioId) {
       if (![cursoId, usuarioId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
       return consultar(`/api/academico/cursos/${cursoId}/participantes/${usuarioId}`, null, { metodo: "DELETE", sinContenido: true });

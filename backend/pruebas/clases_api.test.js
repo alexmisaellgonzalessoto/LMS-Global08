@@ -140,7 +140,8 @@ test("Las clases se consultan con permisos y paginacion cronologica por curso", 
       assert.equal((await crear(curso, contenido)).status, 400);
     }
     assert.equal((await crear("invalido")).status, 400);
-    assert.equal((await crear(curso, { ...horario, descripcion: "x".repeat(5000) })).status, 413);
+    assert.equal((await crear(curso, { ...horario, descripcion: "x".repeat(4001) })).status, 400);
+    assert.equal((await crear(curso, { ...horario, descripcion: "x".repeat(40000) })).status, 413);
     const url = `${base}/api/academico/cursos/${curso}/clases`;
     assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{invalido" })).status, 400);
     assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body: "Clase" })).status, 415);

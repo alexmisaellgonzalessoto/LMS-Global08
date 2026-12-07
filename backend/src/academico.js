@@ -14,7 +14,7 @@ async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
   }
   try {
     if (editarClase) {
-      const contenido = await leerJson(solicitud);
+      const contenido = await leerJson(solicitud, { limite: 32768 });
       const clase = await servicio.actualizarClase(solicitud.tokenAcceso, solicitud.usuario.id, editarClase[1], editarClase[2], contenido);
       respuesta.writeHead(clase ? 200 : 404);
       respuesta.end(JSON.stringify(clase ? { clase } : { mensaje: "Clase o curso no encontrado." }));
@@ -22,7 +22,7 @@ async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
     }
     if (clases) {
       if (solicitud.method === "POST") {
-        const contenido = await leerJson(solicitud);
+        const contenido = await leerJson(solicitud, { limite: 32768 });
         const clase = await servicio.crearClase(solicitud.tokenAcceso, solicitud.usuario.id, clases[1], contenido);
         respuesta.writeHead(clase ? 201 : 404);
         respuesta.end(JSON.stringify(clase ? { clase } : { mensaje: "Curso no encontrado." }));

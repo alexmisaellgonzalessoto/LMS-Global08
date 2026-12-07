@@ -21,6 +21,7 @@ import { crearControlResultadosDocente } from "./control_resultados_docente.js";
 import { crearGestionTareas } from "./gestion_tareas.js";
 import { crearGestionCursos } from "./gestion_cursos.js";
 import { crearGestionInscripciones } from "./gestion_inscripciones.js";
+import { crearGestionClases } from "./gestion_clases.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
@@ -36,6 +37,7 @@ let abrirSesion = () => {};
 let abrirRevision = () => {};
 let abrirResultadosDocente = () => {};
 let abrirGestionTarea = () => {};
+let abrirGestionClase = () => {};
 let tareaEnEdicion = false;
 const seccionesCurso = ["clases", "tareas", "materiales", "evaluaciones"];
 const horarioPeru = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "short" });
@@ -111,6 +113,7 @@ function mostrarCursos(vista) {
 function mostrarClases(vista) {
   const seleccionada = vista.curso !== null;
   cursoSeleccionado = vista.curso;
+  document.getElementById("nueva-clase").hidden = !seleccionada || !perfilActivo?.roles?.some(r => ["docentes", "administradores", "responsables_institucion"].includes(r));
   document.getElementById("gestionar-inscripciones").hidden = !seleccionada || !perfilActivo?.roles?.some(r => ["administradores", "responsables_institucion"].includes(r));
   if (!seleccionada) pestanaCurso = "clases";
   actualizarPestanas();
@@ -144,6 +147,11 @@ function mostrarClases(vista) {
     sesion.setAttribute("aria-label", `Consultar sesion en vivo de ${clase.titulo}`);
     sesion.addEventListener("click", () => { abrirSesion(clase); });
     elemento.append(sesion);
+    if (perfilActivo?.roles?.some(r => ["docentes", "administradores", "responsables_institucion"].includes(r))) {
+      const editar = document.createElement("button"); editar.type = "button"; editar.className = "boton secundario";
+      editar.textContent = "Editar clase"; editar.setAttribute("aria-label", `Editar clase ${clase.titulo}`);
+      editar.addEventListener("click", () => { abrirGestionClase(clase); }); elemento.append(editar);
+    }
     return elemento;
   }));
   lista.setAttribute("aria-busy", String(vista.estado === "cargando"));
@@ -426,12 +434,34 @@ async function prepararAcceso() {
       tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultadosDocente.limpiar(); resultado.limpiar(); intento.limpiar();
       materiales.limpiar();
       entrega.limpiar();
-      cursos.limpiar(); gestionTareas.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
+      cursos.limpiar(); gestionTareas.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
       mostrar({ estado: "error", mensaje: codigo === 401
         ? "Tu sesión venció. Ingresa nuevamente para continuar."
         : "No tienes acceso a los cursos. Consulta al responsable de tu institución." });
     }
     const clases = crearControlClases({ api, mostrar: mostrarClases, alPerderAcceso: perderAcceso });
+    const gestionClases = crearGestionClases({ api, alPerderAcceso: perderAcceso,
+      alCambiar: () => { if (cursoSeleccionado) void clases.abrir(cursoSeleccionado); }, mostrar: vista => {
+        document.getElementById("gestion-clase").hidden = !vista.activa;
+        document.getElementById("estado-gestion-clase").textContent = vista.mensaje;
+        document.getElementById("guardar-clase").disabled = !vista.puedeGuardar;
+        for (const [id, campo] of [["titulo-clase-nueva", "titulo"], ["descripcion-clase-nueva", "descripcion"], ["inicio-clase-nueva", "inicio"], ["fin-clase-nueva", "fin"]]) {
+          const entrada = document.getElementById(id); entrada.disabled = vista.ocupada || vista.incierta;
+          if (entrada.value !== vista.borrador[campo]) entrada.value = vista.borrador[campo];
+        }
+      }
+    });
+    abrirGestionClase = (clase = null) => {
+      if (cursoSeleccionado && gestionClases.abrir(cursoSeleccionado.id, perfilActivo?.roles, clase)) document.getElementById("titulo-gestion-clase").focus();
+    };
+    document.getElementById("nueva-clase").addEventListener("click", () => { abrirGestionClase(); });
+    document.getElementById("cerrar-gestion-clase").addEventListener("click", () => { gestionClases.limpiar(); });
+    const editarClase = () => gestionClases.editar({ titulo: document.getElementById("titulo-clase-nueva").value,
+      descripcion: document.getElementById("descripcion-clase-nueva").value, inicio: document.getElementById("inicio-clase-nueva").value, fin: document.getElementById("fin-clase-nueva").value });
+    for (const id of ["titulo-clase-nueva", "descripcion-clase-nueva", "inicio-clase-nueva", "fin-clase-nueva"]) document.getElementById(id).addEventListener("input", editarClase);
+    document.getElementById("formulario-clase").addEventListener("submit", evento => { evento.preventDefault(); editarClase(); void gestionClases.guardar(); });
+    document.getElementById("actualizar-lista-clases").addEventListener("click", () => { if (cursoSeleccionado) void clases.abrir(cursoSeleccionado); });
+    document.getElementById("volver-cursos").addEventListener("click", () => { gestionClases.limpiar(); });
     const reproductor = crearReproductorClase({ api, video: document.getElementById("video-clase"), alPerderAcceso: perderAcceso,
       mostrar: vista => {
         document.getElementById("reproduccion-clase").hidden = !vista.disponible;
@@ -501,7 +531,7 @@ async function prepararAcceso() {
       if (cursoSeleccionado && gestionTareas.abrir(cursoSeleccionado.id, perfilActivo?.roles, tarea)) document.getElementById("titulo-gestion-tarea").focus();
     };
     document.getElementById("nueva-tarea").addEventListener("click", () => { abrirGestionTarea(); });
-    document.getElementById("cerrar-gestion-tarea").addEventListener("click", () => { gestionTareas.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); });
+    document.getElementById("cerrar-gestion-tarea").addEventListener("click", () => { gestionTareas.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); });
     const editarTarea = () => gestionTareas.editar({ titulo: document.getElementById("titulo-tarea-nueva").value,
       descripcion: document.getElementById("descripcion-tarea-nueva").value, fecha: document.getElementById("limite-tarea-nueva").value });
     for (const id of ["titulo-tarea-nueva", "descripcion-tarea-nueva", "limite-tarea-nueva"]) document.getElementById(id).addEventListener("input", editarTarea);
@@ -840,7 +870,7 @@ async function prepararAcceso() {
     document.getElementById("formulario-curso").addEventListener("submit", evento => { evento.preventDefault(); editarCurso(); void gestionCursos.crear(); });
     document.getElementById("actualizar-cursos").addEventListener("click", () => { cursos.limpiar(); void cursos.cargar(); });
     abrirCurso = curso => {
-      gestionTareas.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar();
+      gestionTareas.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar();
       sesionClase.limpiar();
       materiales.limpiar();
       entrega.limpiar();
@@ -861,7 +891,7 @@ async function prepararAcceso() {
           tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultadosDocente.limpiar(); resultado.limpiar(); intento.limpiar();
           materiales.limpiar();
           entrega.limpiar();
-          cursos.limpiar(); gestionTareas.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
+          cursos.limpiar(); gestionTareas.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
         }
         mostrar(vista);
         if (vista.estado === "autenticada") void cursos.cargar();
