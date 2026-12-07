@@ -1,0 +1,6 @@
+{
+  "api_base": "https://api.example.com/desarrollo",
+  "acceso_base": "https://lms-prueba.auth.us-east-2.amazoncognito.com",
+  "cliente_id": "clienteprueba123",
+  "region": "us-east-2"
+}

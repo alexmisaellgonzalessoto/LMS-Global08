@@ -40,6 +40,12 @@ jobs:
       - name: Ejecutar las pruebas de la interfaz
         run: npm test
 
+      - name: Generar el paquete de prueba sin conectar a AWS
+        run: npm run empaquetar -- --configuracion pruebas/datos/configuracion_paquete.json --destino "$RUNNER_TEMP/interfaz-prueba"
+
+      - name: Verificar el paquete de prueba generado
+        run: npm run verificar:paquete -- "$RUNNER_TEMP/interfaz-prueba"
+
   dependencias:
     name: Seguridad de las dependencias de produccion
     runs-on: ubuntu-24.04
