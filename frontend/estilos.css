@@ -43,3 +43,21 @@ h2{font-size:clamp(32px,3.1vw,45px);line-height:1.15;letter-spacing:-1.5px;font-
 @media(min-width:1500px){.presentacion{padding-left:max(76px,calc((100vw - 1320px)/2))}}
 @media(max-width:760px){.acceso{grid-template-columns:1fr}.presentacion{min-height:auto;padding:28px}.introduccion{padding:48px 0 34px}h1{font-size:44px;letter-spacing:-1.8px}.beneficios{display:none}.resumen{font-size:14px;max-width:360px}.pie-presentacion{display:none}.zona-acceso{padding:48px 28px 85px;min-height:480px}.tarjeta{max-width:420px}h2{font-size:35px}.pie-acceso{left:28px;right:28px;bottom:20px}.presentacion::after{bottom:-180px}}
 @media(prefers-reduced-motion:reduce){.boton{transition:none}}
+.aula{min-height:100svh}
+.cabecera-aula{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:24px max(28px,calc((100vw - 1120px)/2));border-bottom:1px solid #dce1d5;background:#fafbf7}
+.cuenta-aula{display:flex;align-items:center;gap:24px;font-size:13px;min-width:0}
+.cuenta-aula span{overflow-wrap:anywhere}
+.salir-aula{background:none;border:1px solid #bbc8bc;border-radius:7px;padding:9px 15px;color:var(--tinta);cursor:pointer;white-space:nowrap}
+.salir-aula:hover{background:#e7ecdf}
+.contenido-aula{max-width:1176px;margin:0 auto;padding:55px 28px 70px}
+.contenido-aula h1{font-size:42px;letter-spacing:-1.5px;margin-bottom:12px}
+.contenido-aula .etiqueta{margin-bottom:16px}
+.descripcion-aula{font-size:14px;color:#61716d;margin:0}
+.lista-cursos{list-style:none;padding:0;margin:24px 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:22px}
+.tarjeta-curso{height:100%;min-height:200px;background:#fff;border:1px solid #dce3d5;border-radius:12px;padding:28px;overflow-wrap:anywhere}
+.codigo-curso{color:#597267;font-size:11px;font-weight:750;letter-spacing:1px;margin:0 0 16px}
+.nombre-curso{font-size:23px;letter-spacing:-.6px;line-height:1.3;margin:0 0 14px}
+.descripcion-curso{font-size:13px;line-height:1.8;color:#61716d;margin:0;white-space:pre-line}
+.acciones-cursos{display:flex;justify-content:center}
+.acciones-cursos .boton{max-width:260px;justify-content:center}
+@media(max-width:600px){.cabecera-aula{padding:20px;align-items:flex-start}.cuenta-aula{flex-direction:column;gap:10px;align-items:flex-end}.cabecera-aula .marca{font-size:13px}.contenido-aula{padding:36px 20px}.contenido-aula h1{font-size:34px}.tarjeta-curso{padding:23px}}

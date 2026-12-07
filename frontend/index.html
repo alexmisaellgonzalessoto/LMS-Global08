@@ -45,5 +45,22 @@
       <footer class="pie-acceso">LMS Global08 <span>Tu espacio para seguir aprendiendo.</span></footer>
     </section>
   </main>
+  <main class="aula" id="aula" hidden>
+    <header class="cabecera-aula">
+      <span class="marca"><span class="simbolo" aria-hidden="true">G<span>08</span></span><span>LMS Global08</span></span>
+      <div class="cuenta-aula"><span id="nombre-aula"></span><button class="salir-aula" id="salir-aula" type="button">Cerrar sesi�n</button></div>
+    </header>
+    <section class="contenido-aula" id="contenido-aula" aria-labelledby="titulo-cursos" tabindex="-1">
+      <p class="etiqueta etiqueta-oscura">TU ESPACIO DE APRENDIZAJE</p>
+      <h1 id="titulo-cursos">Mis cursos</h1>
+      <p class="descripcion-aula">Encuentra los cursos disponibles para tu cuenta institucional.</p>
+      <p class="estado" id="estado-cursos" role="status" aria-live="polite" aria-atomic="true"></p>
+      <ul class="lista-cursos" id="lista-cursos" aria-label="Cursos disponibles"></ul>
+      <div class="acciones-cursos">
+        <button class="boton secundario" id="mas-cursos" type="button" hidden>Mostrar m�s cursos</button>
+        <button class="boton secundario" id="reintentar-cursos" type="button" hidden>Volver a intentar</button>
+      </div>
+    </section>
+  </main>
 </body>
 </html>
