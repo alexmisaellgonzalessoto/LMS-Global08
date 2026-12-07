@@ -88,6 +88,15 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    guardarRespuesta(cursoId, evaluacionId, preguntaId, opcionId) {
+      if (![cursoId, evaluacionId, preguntaId, opcionId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/evaluaciones/cursos/${cursoId}/${evaluacionId}/mi-intento/respuestas/${preguntaId}`, null,
+        { metodo: "PUT", contenido: { opcion_id: opcionId } });
+    },
+    finalizarIntento(cursoId, evaluacionId) {
+      if (![cursoId, evaluacionId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/evaluaciones/cursos/${cursoId}/${evaluacionId}/mi-intento/finalizacion`, null, { metodo: "PUT", contenido: {} });
+    },
     iniciarIntento(cursoId, evaluacionId) {
       if (![cursoId, evaluacionId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
       return consultar(`/api/evaluaciones/cursos/${cursoId}/${evaluacionId}/mi-intento`, null, { metodo: "POST" });

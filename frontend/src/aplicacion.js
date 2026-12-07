@@ -365,6 +365,11 @@ async function prepararAcceso() {
       mas.hidden = vista.siguiente === null;
       mas.disabled = vista.estado === "cargando";
       document.getElementById("reintentar-preguntas").hidden = vista.estado !== "error" || !vista.intento;
+      document.getElementById("finalizar-intento").disabled = !vista.puedeFinalizar;
+      document.getElementById("confirmar-finalizacion").disabled = !vista.puedeFinalizar;
+      document.getElementById("confirmar-finalizacion").checked = false;
+      document.getElementById("aviso-finalizacion").textContent = vista.intento?.finalizado_en
+        ? "Intento finalizado." : `${vista.sinResponder} preguntas consultadas sin responder. Guarda tus selecciones y consulta todas las preguntas antes de finalizar.`;
       const lista = document.getElementById("preguntas-intento");
       lista.replaceChildren(...vista.preguntas.map(pregunta => {
         const fila = document.createElement("li");
@@ -376,10 +381,30 @@ async function prepararAcceso() {
         const opciones = document.createElement("ul");
         for (const opcion of pregunta.opciones) {
           const texto = document.createElement("li");
-          texto.textContent = `${opcion.texto}${opcion.id === pregunta.opcion_seleccionada_id ? " (Respuesta guardada)" : ""}`;
+          const etiqueta = document.createElement("label");
+          const radio = document.createElement("input");
+          radio.type = "radio";
+          radio.name = `pregunta-${pregunta.id}`;
+          radio.value = opcion.id;
+          radio.checked = opcion.id === (vista.borradores[pregunta.id] || pregunta.opcion_seleccionada_id);
+          radio.disabled = !vista.editable;
+          radio.addEventListener("change", () => {
+            intento.editar(pregunta.id, opcion.id);
+            document.getElementById(`opcion-${opcion.id}`)?.focus();
+          });
+          radio.id = `opcion-${opcion.id}`;
+          etiqueta.append(radio, ` ${opcion.texto}${opcion.id === pregunta.opcion_seleccionada_id ? " (Respuesta guardada)" : ""}`);
+          texto.append(etiqueta);
           opciones.append(texto);
         }
-        fila.append(titulo, puntaje, opciones);
+        const guardar = document.createElement("button");
+        guardar.type = "button";
+        guardar.className = "boton secundario";
+        guardar.textContent = "Guardar respuesta";
+        guardar.setAttribute("aria-label", `Guardar respuesta de la pregunta ${pregunta.orden}`);
+        guardar.disabled = !vista.editable || !vista.borradores[pregunta.id];
+        guardar.addEventListener("click", () => { void intento.guardar(pregunta.id); });
+        fila.append(titulo, puntaje, opciones, guardar);
         return fila;
       }));
     } });
@@ -390,6 +415,11 @@ async function prepararAcceso() {
       }
     };
     document.getElementById("retomar-intento").addEventListener("click", () => { void intento.retomar(); });
+    document.getElementById("finalizar-intento").addEventListener("click", () => {
+      const confirmada = document.getElementById("confirmar-finalizacion").checked;
+      if (confirmada) void intento.finalizar(true);
+      else document.getElementById("estado-intento").textContent = "Marca la confirmacion antes de finalizar el intento.";
+    });
     document.getElementById("mas-preguntas").addEventListener("click", () => { void intento.cargar(); });
     document.getElementById("reintentar-preguntas").addEventListener("click", () => { void intento.cargar(); });
     const resultado = crearControlResultado({ api, alPerderAcceso: perderAcceso, mostrar: vista => {

@@ -9,12 +9,19 @@ export function crearControlIntento({ api, mostrar, alPerderAcceso = () => {} })
   let ocupada = false;
   let bloqueada = false;
   let version = 0;
+  let borradores = new Map();
+  let incierta = false;
   let ultimaVista = { estado: "inactiva", mensaje: "" };
   function publicar(estado, mensaje) {
     ultimaVista = { estado, mensaje };
     mostrar({ activa: seleccion !== null, titulo: seleccion?.titulo || "", estado, mensaje,
       intento: intento ? { ...intento } : null, preguntas: preguntas.map(p => ({ ...p, opciones: p.opciones.map(o => ({ ...o })) })),
-      siguiente, puedeRetomar: !!seleccion && !ocupada && !bloqueada && !intento?.finalizado_en });
+      siguiente, puedeRetomar: !!seleccion && !ocupada && !bloqueada && !intento?.finalizado_en,
+      editable: !!intento && !intento.finalizado_en && !ocupada && !bloqueada && !incierta,
+      borradores: Object.fromEntries(borradores),
+      sinResponder: preguntas.filter(p => p.opcion_seleccionada_id === null).length,
+      puedeFinalizar: !!intento && !intento.finalizado_en && consultada && siguiente === null && preguntas.length > 0 &&
+        !ocupada && !bloqueada && !incierta && borradores.size === 0 });
   }
   function limpiar() {
     version++;
@@ -22,6 +29,8 @@ export function crearControlIntento({ api, mostrar, alPerderAcceso = () => {} })
     preguntas = [];
     siguiente = null;
     consultada = ocupada = bloqueada = false;
+    borradores = new Map();
+    incierta = false;
     publicar("inactiva", "");
   }
   async function ejecutar(operacion) {
@@ -75,8 +84,10 @@ export function crearControlIntento({ api, mostrar, alPerderAcceso = () => {} })
     });
     if (datos.siguiente !== null && (datos.siguiente !== pagina.at(-1)?.id || datos.siguiente === cursor)) throw new Error();
     preguntas = [...previas, ...pagina];
+    for (const p of pagina) if (borradores.get(p.id) === p.opcion_seleccionada_id) borradores.delete(p.id);
     siguiente = datos.siguiente;
     consultada = true;
+    if (siguiente === null) incierta = false;
     publicar(preguntas.length ? "lista" : "vacia", preguntas.length ? "Preguntas del intento consultadas." : "No hay preguntas disponibles en este intento.");
   }
   async function retomar() {
@@ -90,12 +101,49 @@ export function crearControlIntento({ api, mostrar, alPerderAcceso = () => {} })
       preguntas = [];
       siguiente = null;
       consultada = false;
-      if (intento.finalizado_en) { publicar("finalizada", "Este intento ya fue finalizado. Consulta el resultado cuando cierre la evaluacion."); return; }
+      if (intento.finalizado_en) { borradores.clear(); incierta = false; publicar("finalizada", "Este intento ya fue finalizado. Consulta el resultado cuando cierre la evaluacion."); return; }
       await obtenerPreguntas(vigente, null);
     });
   }
   return {
     limpiar, retomar,
+    editar(preguntaId, opcionId) {
+      const pregunta = preguntas.find(p => p.id === preguntaId);
+      if (!intento || intento.finalizado_en || ocupada || bloqueada || incierta || !pregunta?.opciones.some(o => o.id === opcionId)) return false;
+      if (pregunta.opcion_seleccionada_id === opcionId) borradores.delete(preguntaId);
+      else borradores.set(preguntaId, opcionId);
+      publicar("lista", borradores.size ? "Tienes respuestas seleccionadas sin guardar." : "Todas las selecciones estan guardadas.");
+      return true;
+    },
+    guardar(preguntaId) {
+      const opcionId = borradores.get(preguntaId);
+      if (!intento || intento.finalizado_en || incierta || !opcionId) return Promise.resolve(false);
+      return ejecutar(async vigente => {
+        incierta = true;
+        const datos = await api.guardarRespuesta(seleccion.cursoId, seleccion.evaluacionId, preguntaId, opcionId);
+        if (!vigente()) return;
+        const r = datos?.respuesta;
+        if (!r || r.pregunta_id !== preguntaId || r.opcion_id !== opcionId || !fecha(r.respondida_en)) throw new Error();
+        preguntas = preguntas.map(p => p.id === preguntaId ? { ...p, opcion_seleccionada_id: opcionId } : p);
+        borradores.delete(preguntaId);
+        incierta = false;
+        publicar("lista", "Respuesta guardada y confirmada.");
+      });
+    },
+    finalizar(confirmada = false) {
+      if (confirmada !== true || !intento || intento.finalizado_en || incierta || !consultada || siguiente !== null || !preguntas.length || borradores.size) return Promise.resolve(false);
+      return ejecutar(async vigente => {
+        incierta = true;
+        const datos = await api.finalizarIntento(seleccion.cursoId, seleccion.evaluacionId);
+        if (!vigente()) return;
+        const r = datos?.intento;
+        if (!r || r.id !== intento.id || r.evaluacion_id !== seleccion.evaluacionId || r.iniciado_en !== intento.iniciado_en ||
+            !fecha(r.finalizado_en) || Date.parse(r.finalizado_en) < Date.parse(r.iniciado_en)) throw new Error();
+        intento = { ...intento, finalizado_en: r.finalizado_en };
+        incierta = false;
+        publicar("finalizada", "Intento finalizado. Ya no puedes cambiar las respuestas. El resultado estara disponible al cerrar la evaluacion.");
+      });
+    },
     cargar() {
       if (!intento || intento.finalizado_en || consultada && siguiente === null) return Promise.resolve(false);
       return ejecutar(vigente => obtenerPreguntas(vigente, siguiente));
