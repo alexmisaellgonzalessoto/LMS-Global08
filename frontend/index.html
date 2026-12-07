@@ -74,6 +74,12 @@
       </div>
       <div id="panel-clases" role="tabpanel" aria-labelledby="tab-clases" tabindex="0">
       <p class="estado" id="estado-clases" role="status" aria-live="polite" aria-atomic="true"></p>
+      <section id="sesion-clase" aria-labelledby="titulo-sesion" tabindex="-1" hidden>
+        <h3 id="titulo-sesion"></h3>
+        <p id="estado-sesion" class="estado" role="status" aria-live="polite"></p>
+        <p id="fechas-sesion" class="horario-clase"></p>
+        <button id="consultar-sesion" class="boton secundario" type="button">Actualizar estado de la sesion</button>
+      </section>
       <ul class="lista-clases" id="lista-clases" aria-label="Clases del curso"></ul>
       <div class="acciones-cursos">
         <button class="boton secundario" id="mas-clases" type="button" hidden>Mostrar m�s clases</button>
