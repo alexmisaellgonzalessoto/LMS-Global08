@@ -8,7 +8,7 @@ export function crearControlRevision({ api, mostrar, alPerderAcceso = () => {} }
   let notas = new Map();
   function publicar(estado, mensaje) {
     ultima = { estado, mensaje };
-    mostrar({ activa: seleccion !== null, titulo: seleccion?.titulo || "", ocupada, estado, mensaje, siguiente, entregas: entregas.map(e => ({ ...e })),
+    mostrar({ activa: seleccion !== null, cursoId: seleccion?.cursoId || null, tareaId: seleccion?.tareaId || null, titulo: seleccion?.titulo || "", ocupada, estado, mensaje, siguiente, entregas: entregas.map(e => ({ ...e })),
       borradores: Object.fromEntries([...borradores].map(([id, valor]) => [id, { ...valor }])),
       notas: Object.fromEntries([...notas].map(([id, valor]) => [id, { ...valor }])) });
   }

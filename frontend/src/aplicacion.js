@@ -16,6 +16,7 @@ import { crearReproductorClase } from "./reproductor_clase.js";
 import { crearControlNotificaciones } from "./control_notificaciones.js";
 import { crearGestionSesion } from "./gestion_sesion.js";
 import { crearControlRevision } from "./control_revision.js";
+import { crearControlRevisionAdjuntos } from "./control_revision_adjuntos.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
@@ -456,7 +457,34 @@ async function prepararAcceso() {
     };
     document.getElementById("consultar-sesion").addEventListener("click", () => { void sesionClase.consultar(); });
     const tareas = crearControlTareas({ api, mostrar: mostrarTareas, alPerderAcceso: perderAcceso });
+    const revisionAdjuntos = crearControlRevisionAdjuntos({ api, alPerderAcceso: perderAcceso,
+      descargar: destino => {
+        const enlace = document.createElement("a"); enlace.href = destino; enlace.rel = "noopener noreferrer";
+        enlace.referrerPolicy = "no-referrer"; document.body.append(enlace); enlace.click(); enlace.remove();
+      }, mostrar: vista => {
+        document.getElementById("estado-adjuntos-revision").textContent = vista.mensaje;
+        document.getElementById("mas-adjuntos-revision").hidden = vista.siguiente === null;
+        document.getElementById("mas-adjuntos-revision").disabled = vista.estado === "cargando";
+        document.getElementById("reintentar-adjuntos-revision").hidden = vista.estado !== "error";
+        const lista = document.getElementById("lista-adjuntos-revision");
+        lista.replaceChildren(...vista.archivos.map(archivo => {
+          const fila = document.createElement("li");
+          const nombre = document.createElement("span"); nombre.textContent = `${archivo.nombre_original} (${archivo.tamano_bytes} bytes) `;
+          const boton = document.createElement("button"); boton.type = "button"; boton.className = "boton secundario";
+          boton.textContent = "Descargar archivo"; boton.disabled = vista.descargando !== null;
+          boton.setAttribute("aria-label", `Descargar ${archivo.nombre_original}`);
+          boton.addEventListener("click", () => { void revisionAdjuntos.descargar(archivo.id); });
+          fila.append(nombre, boton); return fila;
+        }));
+      }
+    });
+    document.getElementById("mas-adjuntos-revision").addEventListener("click", () => { void revisionAdjuntos.cargar(); });
+    document.getElementById("reintentar-adjuntos-revision").addEventListener("click", () => { void revisionAdjuntos.cargar(); });
+    document.getElementById("cerrar-adjuntos-revision").addEventListener("click", () => {
+      revisionAdjuntos.limpiar(); document.getElementById("adjuntos-revision").hidden = true;
+    });
     const revision = crearControlRevision({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
+      if (!vista.activa) { revisionAdjuntos.limpiar(); document.getElementById("adjuntos-revision").hidden = true; }
       document.getElementById("revision-entregas").hidden = !vista.activa;
       document.getElementById("titulo-revision").textContent = vista.titulo;
       document.getElementById("estado-revision").textContent = vista.mensaje;
@@ -486,7 +514,17 @@ async function prepararAcceso() {
         formulario.append(etiqueta, comentario, guardar);
         const confirmada = document.createElement("p");
         confirmada.textContent = vista.notas[e.id] ? `Calificacion confirmada: ${vista.notas[e.id].porcentaje} %. Fecha: ${horarioPeru.format(new Date(vista.notas[e.id].calificada_en))}` : "";
-        fila.append(nombre, fecha, contenido, formulario, confirmada); return fila;
+        const adjuntos = document.createElement("button"); adjuntos.type = "button"; adjuntos.className = "boton secundario";
+        adjuntos.textContent = "Revisar archivos adjuntos";
+        adjuntos.disabled = vista.ocupada;
+        adjuntos.setAttribute("aria-label", `Revisar archivos adjuntos de ${e.nombre}`);
+        adjuntos.addEventListener("click", () => {
+          document.getElementById("adjuntos-revision").hidden = false;
+          document.getElementById("titulo-adjuntos-revision").textContent = `Archivos de ${e.nombre}`;
+          void revisionAdjuntos.abrir(vista.cursoId, vista.tareaId, e.id, perfilActivo?.institucion_id);
+          document.getElementById("titulo-adjuntos-revision").focus();
+        });
+        fila.append(nombre, fecha, contenido, adjuntos, formulario, confirmada); return fila;
       }));
     } });
     abrirRevision = tarea => {

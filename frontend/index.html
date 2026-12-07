@@ -113,6 +113,14 @@
           <button id="cerrar-revision" class="volver-cursos" type="button">Cerrar revision</button>
           <h3 id="titulo-revision"></h3>
           <p id="estado-revision" class="estado" role="status" aria-live="polite"></p>
+          <section id="adjuntos-revision" aria-labelledby="titulo-adjuntos-revision" hidden>
+            <button id="cerrar-adjuntos-revision" class="volver-cursos" type="button">Cerrar archivos adjuntos</button>
+            <h4 id="titulo-adjuntos-revision" tabindex="-1">Archivos de la entrega</h4>
+            <p id="estado-adjuntos-revision" class="estado" role="status" aria-live="polite"></p>
+            <ul id="lista-adjuntos-revision" class="lista-clases" aria-label="Archivos confirmados de la entrega"></ul>
+            <button id="mas-adjuntos-revision" class="boton secundario" type="button" hidden>Mostrar mas archivos</button>
+            <button id="reintentar-adjuntos-revision" class="boton secundario" type="button" hidden>Volver a intentar</button>
+          </section>
           <ul id="lista-entregas" class="lista-clases" aria-label="Entregas de la tarea"></ul>
           <button id="mas-entregas" class="boton secundario" type="button" hidden>Mostrar mas entregas</button>
           <button id="actualizar-entregas" class="boton secundario" type="button">Actualizar entregas</button>

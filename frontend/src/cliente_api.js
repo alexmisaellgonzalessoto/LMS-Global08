@@ -88,6 +88,14 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    listarAdjuntosRevision(cursoId, tareaId, entregaId, despues = null) {
+      if (![cursoId, tareaId, entregaId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/archivos/cursos/${cursoId}/tareas/${tareaId}/entregas/${entregaId}`, despues);
+    },
+    descargarAdjuntoRevision(cursoId, tareaId, entregaId, archivoId) {
+      if (![cursoId, tareaId, entregaId, archivoId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/archivos/cursos/${cursoId}/tareas/${tareaId}/entregas/${entregaId}/archivos/${archivoId}/descarga`);
+    },
     calificarEntrega(cursoId, tareaId, entregaId, porcentaje, retroalimentacion) {
       if (![cursoId, tareaId, entregaId].every(valor => typeof valor === "string" && uuid.test(valor)) ||
           typeof porcentaje !== "number" || !Number.isFinite(porcentaje) || porcentaje < 0 || porcentaje > 100 || Number(porcentaje.toFixed(2)) !== porcentaje ||
