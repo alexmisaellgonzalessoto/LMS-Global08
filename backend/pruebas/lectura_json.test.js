@@ -23,14 +23,14 @@ test("Mantiene el limite de 4096 bytes cuando una ruta no pide otro limite", asy
 });
 
 test("Permite 20000 caracteres multibyte o escapados con el limite de entregas", async () => {
-  for (const contenido of ["�".repeat(20000), "\u0001".repeat(20000)]) {
+  for (const contenido of ["á".repeat(20000), "\u0001".repeat(20000)]) {
     assert.deepEqual(await leerJson(solicitud({ contenido }), { limite: 131072 }), { contenido });
   }
   await assert.rejects(leerJson(solicitud({ contenido: "a".repeat(131072) }), { limite: 131072 }), error => error.estado === 413);
 });
 
 test("La ruta de entrega usa el limite ampliado y conserva el contrato del servicio", async () => {
-  const contenido = "�".repeat(20000);
+  const contenido = "á".repeat(20000);
   const salida = respuesta();
   const ruta = "/api/tareas/cursos/curso-prueba/tarea-prueba/mi-entrega";
   const entrada = solicitud({ contenido });

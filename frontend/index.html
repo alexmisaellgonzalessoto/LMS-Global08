@@ -21,25 +21,25 @@
         <ul class="beneficios">
           <li><span aria-hidden="true">01</span>Cursos y materiales a tu alcance</li>
           <li><span aria-hidden="true">02</span>Tareas y evaluaciones organizadas</li>
-          <li><span aria-hidden="true">03</span>Un espacio para tu instituci�n</li>
+          <li><span aria-hidden="true">03</span>Un espacio para tu institución</li>
         </ul>
       </div>
-      <p class="pie-presentacion">APRENDE � CONECTA � AVANZA</p>
+      <p class="pie-presentacion">APRENDE · CONECTA · AVANZA</p>
     </section>
     <section class="zona-acceso" aria-labelledby="titulo-acceso">
       <div class="tarjeta">
         <p class="etiqueta etiqueta-oscura">BIENVENIDO A TU AULA</p>
-        <h2 id="titulo-acceso">Contin�a donde<br>lo dejaste.</h2>
+        <h2 id="titulo-acceso">Continúa donde<br>lo dejaste.</h2>
         <p class="descripcion" id="descripcion-acceso">Ingresa con tu cuenta institucional para acceder a tu espacio de aprendizaje.</p>
         <div id="entrada">
-          <button class="boton principal" id="ingresar" type="button" disabled>Ingresar al aula <span aria-hidden="true">?</span></button>
-          <p class="ayuda">�A�n no tienes una cuenta? Solicita tu acceso al responsable de tu instituci�n.</p>
+          <button class="boton principal" id="ingresar" type="button" disabled>Ingresar al aula <span aria-hidden="true">↗</span></button>
+          <p class="ayuda">¿Aún no tienes una cuenta? Solicita tu acceso al responsable de tu institución.</p>
         </div>
         <div id="sesion-activa" hidden>
           <div class="perfil"><span class="punto" aria-hidden="true"></span><span id="nombre-usuario"></span></div>
-          <button class="boton secundario" id="salir" type="button">Cerrar sesi�n</button>
+          <button class="boton secundario" id="salir" type="button">Cerrar sesión</button>
         </div>
-        <p class="estado" id="estado" role="status" aria-live="polite" aria-atomic="true">Preparando el acceso.</p>
+        <p class="estado" id="estado" role="status" aria-live="polite" aria-atomic="true">Preparando el acceso…</p>
         <noscript><p>Activa JavaScript en tu navegador para ingresar al aula.</p></noscript>
       </div>
       <footer class="pie-acceso">LMS Global08 <span>Tu espacio para seguir aprendiendo.</span></footer>
@@ -48,7 +48,7 @@
   <main class="aula" id="aula" hidden>
     <header class="cabecera-aula">
       <span class="marca"><span class="simbolo" aria-hidden="true">G<span>08</span></span><span>LMS Global08</span></span>
-      <button id="abrir-notificaciones" class="salir-aula" type="button">Notificaciones</button><div class="cuenta-aula"><span id="nombre-aula"></span><button class="salir-aula" id="salir-aula" type="button">Cerrar sesi�n</button></div>
+      <button id="abrir-notificaciones" class="salir-aula" type="button">Notificaciones</button><div class="cuenta-aula"><span id="nombre-aula"></span><button class="salir-aula" id="salir-aula" type="button">Cerrar sesión</button></div>
     </header>
     <section id="notificaciones-aula" class="contenido-aula" aria-labelledby="titulo-notificaciones" hidden>
       <button id="cerrar-notificaciones" class="volver-cursos" type="button">Cerrar notificaciones</button>
@@ -66,7 +66,7 @@
       <p class="estado" id="estado-cursos" role="status" aria-live="polite" aria-atomic="true"></p>
       <ul class="lista-cursos" id="lista-cursos" aria-label="Cursos disponibles"></ul>
       <div class="acciones-cursos">
-        <button class="boton secundario" id="mas-cursos" type="button" hidden>Mostrar m�s cursos</button>
+        <button class="boton secundario" id="mas-cursos" type="button" hidden>Mostrar más cursos</button>
         <button class="boton secundario" id="reintentar-cursos" type="button" hidden>Volver a intentar</button>
       </div>
     </section>
@@ -74,7 +74,7 @@
       <button class="volver-cursos" id="volver-cursos" type="button">Volver a Mis cursos</button>
       <p class="etiqueta etiqueta-oscura" id="codigo-curso"></p>
       <h1 id="titulo-curso" tabindex="-1"></h1>
-      <p class="descripcion-aula">Horarios y fechas l�mite en horario de Per� (UTC-5).</p>
+      <p class="descripcion-aula">Horarios y fechas límite en horario de Perú (UTC−5).</p>
       <div class="pestanas-curso" role="tablist" aria-label="Contenido del curso">
         <button id="tab-clases" type="button" role="tab" aria-selected="true" aria-controls="panel-clases">Clases</button>
         <button id="tab-tareas" type="button" role="tab" aria-selected="false" aria-controls="panel-tareas" tabindex="-1">Tareas</button>
@@ -104,7 +104,7 @@
       </section>
       <ul class="lista-clases" id="lista-clases" aria-label="Clases del curso"></ul>
       <div class="acciones-cursos">
-        <button class="boton secundario" id="mas-clases" type="button" hidden>Mostrar m�s clases</button>
+        <button class="boton secundario" id="mas-clases" type="button" hidden>Mostrar más clases</button>
         <button class="boton secundario" id="reintentar-clases" type="button" hidden>Volver a intentar</button>
       </div>
       </div>
@@ -121,7 +121,7 @@
         <p class="estado" id="estado-tareas" role="status" aria-live="polite" aria-atomic="true"></p>
         <ul class="lista-clases" id="lista-tareas" aria-label="Tareas del curso"></ul>
         <div class="acciones-cursos">
-          <button class="boton secundario" id="mas-tareas" type="button" hidden>Mostrar m�s tareas</button>
+          <button class="boton secundario" id="mas-tareas" type="button" hidden>Mostrar más tareas</button>
           <button class="boton secundario" id="reintentar-tareas" type="button" hidden>Volver a intentar</button>
         </div>
         </div>
@@ -134,7 +134,7 @@
           <form id="formulario-entrega">
             <label for="respuesta-entrega">Tu respuesta</label>
             <textarea id="respuesta-entrega" rows="9" maxlength="20000" required aria-describedby="ayuda-entrega cantidad-entrega"></textarea>
-            <p class="ayuda-entrega" id="ayuda-entrega">Puedes actualizar tu respuesta hasta la fecha l�mite. M�ximo 20 000 caracteres.</p>
+            <p class="ayuda-entrega" id="ayuda-entrega">Puedes actualizar tu respuesta hasta la fecha límite. Máximo 20 000 caracteres.</p>
             <p class="ayuda-entrega" id="cantidad-entrega">0 / 20 000 caracteres</p>
             <button class="boton principal" id="guardar-entrega" type="submit" disabled>Enviar entrega</button>
           </form>
@@ -151,14 +151,14 @@
             <button id="mas-adjuntos" class="volver-cursos" type="button" hidden>Mostrar mas adjuntos</button>
           </section>
           <section class="calificacion-entrega" id="calificacion-entrega" aria-labelledby="titulo-calificacion" hidden>
-            <h3 id="titulo-calificacion">Calificaci�n y retroalimentaci�n</h3>
+            <h3 id="titulo-calificacion">Calificación y retroalimentación</h3>
             <p class="estado" id="estado-calificacion" role="status" aria-live="polite" aria-atomic="true"></p>
             <div id="resultado-calificacion" hidden>
               <p class="porcentaje-calificacion" id="porcentaje-calificacion"></p>
               <p class="horario-clase">Calificada el <time id="fecha-calificacion"></time></p>
               <p class="descripcion-curso" id="retroalimentacion-calificacion"></p>
             </div>
-            <button class="volver-cursos consultar-entrega" id="consultar-calificacion" type="button">Consultar calificaci�n</button>
+            <button class="volver-cursos consultar-entrega" id="consultar-calificacion" type="button">Consultar calificación</button>
           </section>
         </section>
       </div>
@@ -191,7 +191,7 @@
         <p class="estado" id="estado-materiales" role="status" aria-live="polite" aria-atomic="true"></p>
         <ul class="lista-clases" id="lista-materiales" aria-label="Materiales del curso"></ul>
         <div class="acciones-cursos">
-          <button class="boton secundario" id="mas-materiales" type="button" hidden>Mostrar m�s materiales</button>
+          <button class="boton secundario" id="mas-materiales" type="button" hidden>Mostrar más materiales</button>
           <button class="boton secundario" id="reintentar-materiales" type="button" hidden>Volver a intentar</button>
         </div>
       </div>

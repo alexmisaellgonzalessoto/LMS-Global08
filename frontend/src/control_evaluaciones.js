@@ -17,7 +17,7 @@ export function crearControlEvaluaciones({ api, mostrar, alPerderAcceso = () => 
     if (!cursoId || ocupada || noDisponible || (iniciada && siguiente === null)) return false;
     ocupada = true;
     const intento = version;
-    publicar("cargando", "Cargando las evaluaciones del curso.");
+    publicar("cargando", "Cargando las evaluaciones del curso…");
     try {
       const datos = await api.listarEvaluaciones(cursoId, siguiente);
       if (intento !== version) return false;
@@ -39,7 +39,7 @@ export function crearControlEvaluaciones({ api, mostrar, alPerderAcceso = () => 
       evaluaciones = [...evaluaciones, ...pagina];
       siguiente = nuevoCursor;
       iniciada = true;
-      publicar(evaluaciones.length ? "lista" : "vacia", evaluaciones.length ? "Evaluaciones actualizadas." : "Este curso todav�a no tiene evaluaciones disponibles para tu cuenta.");
+      publicar(evaluaciones.length ? "lista" : "vacia", evaluaciones.length ? "Evaluaciones actualizadas." : "Este curso todavía no tiene evaluaciones disponibles para tu cuenta.");
       return true;
     } catch (error) {
       if (intento !== version) return false;
@@ -51,8 +51,8 @@ export function crearControlEvaluaciones({ api, mostrar, alPerderAcceso = () => 
         iniciada = false;
       }
       publicar(noDisponible ? "no_disponible" : "error", noDisponible
-        ? "El curso ya no est� disponible para tu cuenta. Puedes volver a Mis cursos."
-        : "No se pudieron cargar las evaluaciones. Int�ntalo nuevamente.");
+        ? "El curso ya no está disponible para tu cuenta. Puedes volver a Mis cursos."
+        : "No se pudieron cargar las evaluaciones. Inténtalo nuevamente.");
       if (sinAcceso) {
         try { alPerderAcceso(error.estado); } catch {}
       }

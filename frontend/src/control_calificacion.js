@@ -22,7 +22,7 @@ export function crearControlCalificacion({ api, mostrar, alPerderAcceso = () => 
     ocupada = true;
     const intento = version;
     calificacion = null;
-    publicar("cargando", "Consultando la calificaci�n de tu entrega.");
+    publicar("cargando", "Consultando la calificación de tu entrega…");
     try {
       const datos = await api.consultarCalificacion(seleccion.cursoId, seleccion.tareaId);
       if (intento !== version) return false;
@@ -32,16 +32,16 @@ export function crearControlCalificacion({ api, mostrar, alPerderAcceso = () => 
           Number(nota.porcentaje.toFixed(2)) !== nota.porcentaje || typeof nota.retroalimentacion !== "string" || nota.retroalimentacion.length > 4000 ||
           typeof nota.calificada_en !== "string" || !horario.test(nota.calificada_en) || !Number.isFinite(Date.parse(nota.calificada_en))) throw new Error();
       calificacion = { porcentaje: nota.porcentaje, retroalimentacion: nota.retroalimentacion, calificada_en: nota.calificada_en };
-      publicar("lista", "Calificaci�n consultada correctamente.");
+      publicar("lista", "Calificación consultada correctamente.");
       return true;
     } catch (error) {
       if (intento !== version) return false;
       calificacion = null;
       if (error?.estado === 404) {
-        publicar("pendiente", "Todav�a no hay una calificaci�n disponible para esta entrega.");
+        publicar("pendiente", "Todavía no hay una calificación disponible para esta entrega.");
         return true;
       }
-      publicar("error", "No se pudo consultar la calificaci�n. Vuelve a intentarlo.");
+      publicar("error", "No se pudo consultar la calificación. Vuelve a intentarlo.");
       if ([401, 403].includes(error?.estado)) {
         try { alPerderAcceso(error.estado); } catch {}
       }

@@ -43,7 +43,7 @@ export function crearControlEntrega({ api, mostrar, alPerderAcceso = () => {}, r
     if (!seleccion || ocupada) return false;
     ocupada = true;
     const intento = version;
-    publicar("cargando", "Consultando tu entrega.");
+    publicar("cargando", "Consultando tu entrega…");
     try {
       let datos;
       try {
@@ -62,7 +62,7 @@ export function crearControlEntrega({ api, mostrar, alPerderAcceso = () => {}, r
       incierta = false;
       ocupada = false;
       publicar("lista", editada ? "Consulta actualizada. Tu texto sin enviar se conserva."
-        : entrega ? "Esta es tu �ltima entrega registrada." : "Todav�a no tienes una entrega registrada para esta tarea.");
+        : entrega ? "Esta es tu última entrega registrada." : "Todavía no tienes una entrega registrada para esta tarea.");
       return true;
     } catch (error) {
       if (intento !== version) return false;
@@ -93,13 +93,13 @@ export function crearControlEntrega({ api, mostrar, alPerderAcceso = () => {}, r
           typeof texto !== "string" || texto.length > 20000) return false;
       contenido = texto;
       editada = true;
-      publicar("edicion", "Tu texto a�n no se ha enviado.");
+      publicar("edicion", "Tu texto aún no se ha enviado.");
       return true;
     },
     async guardar() {
       if (!seleccion || ocupada || bloqueada) return false;
       if (plazoCerrado || Date.parse(seleccion.tarea.fecha_limite) <= reloj()) {
-        publicar("error", "El plazo de entrega ya termin�.");
+        publicar("error", "El plazo de entrega ya terminó.");
         return false;
       }
       if (!consultada || incierta) {
@@ -112,7 +112,7 @@ export function crearControlEntrega({ api, mostrar, alPerderAcceso = () => {}, r
       }
       ocupada = true;
       const intento = version;
-      publicar("enviando", "Enviando tu entrega.");
+      publicar("enviando", "Enviando tu entrega…");
       try {
         const datos = await api.guardarEntrega(seleccion.cursoId, seleccion.tarea.id, contenido);
         if (intento !== version) return false;
@@ -120,7 +120,7 @@ export function crearControlEntrega({ api, mostrar, alPerderAcceso = () => {}, r
         contenido = entrega.contenido;
         editada = false;
         ocupada = false;
-        publicar("guardada", "Tu entrega qued� registrada correctamente.");
+        publicar("guardada", "Tu entrega quedó registrada correctamente.");
         return true;
       } catch (error) {
         if (intento !== version) return false;
@@ -129,10 +129,10 @@ export function crearControlEntrega({ api, mostrar, alPerderAcceso = () => {}, r
         plazoCerrado = error?.estado === 409;
         bloqueada = error?.estado === 404;
         incierta = !Number.isInteger(error?.estado) || error.estado === 0 || error.estado >= 500;
-        publicar("error", plazoCerrado ? "El plazo de entrega ya termin�. Tu texto se conserva."
-          : bloqueada ? "La tarea ya no est� disponible para enviar. Tu texto se conserva."
-          : incierta ? "No se pudo confirmar el env�o. Consulta tu entrega antes de volver a enviarla."
-          : "No se pudo registrar la respuesta. Revisa tu texto e int�ntalo nuevamente.");
+        publicar("error", plazoCerrado ? "El plazo de entrega ya terminó. Tu texto se conserva."
+          : bloqueada ? "La tarea ya no está disponible para enviar. Tu texto se conserva."
+          : incierta ? "No se pudo confirmar el envío. Consulta tu entrega antes de volver a enviarla."
+          : "No se pudo registrar la respuesta. Revisa tu texto e inténtalo nuevamente.");
         return false;
       } finally {
         if (intento === version) ocupada = false;

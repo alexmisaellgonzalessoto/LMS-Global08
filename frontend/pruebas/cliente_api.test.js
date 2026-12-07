@@ -45,12 +45,12 @@ test("Consulta y envia la entrega propia con GET y PUT sin incluir identidades e
   const peticiones = [];
   const cliente = crearClienteApi({ ...configuracion, solicitar: async (url, opciones) => { peticiones.push({ url, opciones }); return json({ entrega: { id } }); } });
   await cliente.consultarEntrega(id, id);
-  await cliente.guardarEntrega(id, id, "�".repeat(20000));
+  await cliente.guardarEntrega(id, id, "á".repeat(20000));
   assert.equal(peticiones[0].url, `https://api.ejemplo.com/desarrollo/api/tareas/cursos/${id}/${id}/mi-entrega`);
   assert.equal(peticiones[0].opciones.method, "GET");
   assert.equal(peticiones[1].opciones.method, "PUT");
   assert.equal(peticiones[1].opciones.headers["Content-Type"], "application/json");
-  assert.deepEqual(JSON.parse(peticiones[1].opciones.body), { contenido: "�".repeat(20000) });
+  assert.deepEqual(JSON.parse(peticiones[1].opciones.body), { contenido: "á".repeat(20000) });
   assert.equal(peticiones[1].opciones.headers.Authorization, "Bearer acceso-prueba");
 });
 

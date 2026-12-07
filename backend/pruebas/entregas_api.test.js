@@ -163,7 +163,7 @@ test("Las entregas usan la identidad autenticada y respetan permisos y plazo", a
   });
 
   await t.test("Admite respuestas de 20000 caracteres y rechaza solicitudes que exceden el limite de lectura", async () => {
-    const contenido = "�".repeat(20000);
+    const contenido = "á".repeat(20000);
     const guardada = await entregar({ contenido });
     assert.equal(guardada.status, 200);
     assert.equal((await guardada.json()).entrega.contenido, contenido);

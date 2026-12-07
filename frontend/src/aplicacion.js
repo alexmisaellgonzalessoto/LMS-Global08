@@ -54,9 +54,9 @@ function mostrar(vista) {
   document.getElementById("entrada").hidden = vista.estado === "autenticada";
   document.getElementById("sesion-activa").hidden = vista.estado !== "autenticada";
   document.getElementById("nombre-usuario").textContent = vista.perfil?.nombre || "";
-  document.getElementById("titulo-acceso").textContent = vista.estado === "autenticada" ? "Ya est�s dentro." : "Contin�a donde lo dejaste.";
+  document.getElementById("titulo-acceso").textContent = vista.estado === "autenticada" ? "Ya estás dentro." : "Continúa donde lo dejaste.";
   document.getElementById("descripcion-acceso").textContent = vista.estado === "autenticada"
-    ? "Tu cuenta institucional est� lista para acceder al aula."
+    ? "Tu cuenta institucional está lista para acceder al aula."
     : "Ingresa con tu cuenta institucional para acceder a tu espacio de aprendizaje.";
 }
 
@@ -69,7 +69,7 @@ function mostrarCursos(vista) {
     for (const [etiqueta, clase, texto] of [
       ["p", "codigo-curso", curso.codigo],
       ["h2", "nombre-curso", curso.nombre],
-      ["p", "descripcion-curso", curso.descripcion || "Sin descripci�n."]
+      ["p", "descripcion-curso", curso.descripcion || "Sin descripción."]
     ]) {
       const campo = document.createElement(etiqueta);
       campo.className = clase;
@@ -125,7 +125,7 @@ function mostrarClases(vista) {
     horario.append(inicio, " a ", fin);
     const descripcion = document.createElement("p");
     descripcion.className = "descripcion-curso";
-    descripcion.textContent = clase.descripcion || "Sin descripci�n.";
+    descripcion.textContent = clase.descripcion || "Sin descripción.";
     elemento.append(titulo, horario, descripcion);
     const sesion = document.createElement("button");
     sesion.type = "button";
@@ -181,10 +181,10 @@ function mostrarTareas(vista) {
     const fecha = document.createElement("time");
     fecha.dateTime = tarea.fecha_limite;
     fecha.textContent = horarioPeru.format(new Date(tarea.fecha_limite));
-    limite.append("Fecha l�mite: ", fecha);
+    limite.append("Fecha límite: ", fecha);
     const descripcion = document.createElement("p");
     descripcion.className = "descripcion-curso";
-    descripcion.textContent = tarea.descripcion || "Sin descripci�n.";
+    descripcion.textContent = tarea.descripcion || "Sin descripción.";
     elemento.append(publicacion, titulo, limite, descripcion);
     if (perfilActivo?.roles?.some(rol => ["docentes", "administradores", "responsables_institucion"].includes(rol))) {
       const revisar = document.createElement("button");
@@ -272,11 +272,11 @@ function mostrarEntrega(vista) {
   document.getElementById("detalle-entrega").hidden = !seleccionada;
   document.getElementById("listado-tareas").hidden = seleccionada;
   document.getElementById("titulo-entrega").textContent = vista.tarea?.titulo || "";
-  document.getElementById("limite-entrega").textContent = seleccionada ? `Fecha l�mite: ${horarioPeru.format(new Date(vista.tarea.fecha_limite))}` : "";
+  document.getElementById("limite-entrega").textContent = seleccionada ? `Fecha límite: ${horarioPeru.format(new Date(vista.tarea.fecha_limite))}` : "";
   const mensaje = document.getElementById("estado-entrega");
   mensaje.textContent = vista.mensaje;
   mensaje.classList.toggle("estado--error", vista.estado === "error");
-  document.getElementById("fecha-entrega").textContent = vista.entrega ? `�ltima entrega registrada: ${horarioPeru.format(new Date(vista.entrega.entregada_en))}` : "";
+  document.getElementById("fecha-entrega").textContent = vista.entrega ? `Última entrega registrada: ${horarioPeru.format(new Date(vista.entrega.entregada_en))}` : "";
   const respuesta = document.getElementById("respuesta-entrega");
   if (respuesta.value !== vista.contenido) respuesta.value = vista.contenido;
   respuesta.readOnly = !vista.editable;
@@ -286,8 +286,8 @@ function mostrarEntrega(vista) {
   document.getElementById("consultar-entrega").disabled = ["cargando", "enviando"].includes(vista.estado);
   document.getElementById("cantidad-entrega").textContent = `${vista.contenido.length} / 20 000 caracteres`;
   document.getElementById("ayuda-entrega").textContent = vista.vencida
-    ? "El plazo termin�. Puedes consultar la respuesta registrada."
-    : "Puedes actualizar tu respuesta hasta la fecha l�mite. M�ximo 20 000 caracteres.";
+    ? "El plazo terminó. Puedes consultar la respuesta registrada."
+    : "Puedes actualizar tu respuesta hasta la fecha límite. Máximo 20 000 caracteres.";
   if (seleccionada && entregaVisible !== vista.tarea.id) document.getElementById("titulo-entrega").focus();
   if (!seleccionada && entregaVisible && !document.getElementById("panel-tareas").hidden) {
     document.querySelector(`[data-tarea-id="${entregaVisible}"]`)?.focus();
@@ -330,11 +330,11 @@ function mostrarMateriales(vista) {
     const unidad = divisor === 1073741824 ? "GB" : divisor === 1048576 ? "MB" : divisor === 1024 ? "KB" : "B";
     const tamano = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 1 }).format(bytes / divisor);
     const estado = archivo.estado === "disponible" ? "Disponible" : "Pendiente de carga";
-    datos.textContent = `${tamano} ${unidad} � ${estado}`;
+    datos.textContent = `${tamano} ${unidad} · ${estado}`;
     const boton = document.createElement("button");
     boton.type = "button";
     boton.className = "boton secundario abrir-curso";
-    boton.textContent = vista.descargando === archivo.id ? "Preparando descarga." : "Descargar material";
+    boton.textContent = vista.descargando === archivo.id ? "Preparando descarga…" : "Descargar material";
     boton.disabled = archivo.estado !== "disponible" || vista.descargando !== null;
     boton.setAttribute("aria-label", `Descargar ${archivo.nombre_original}`);
     boton.addEventListener("click", () => { descargarMaterial(archivo.id); });
@@ -406,8 +406,8 @@ async function prepararAcceso() {
       entrega.limpiar();
       cursos.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
       mostrar({ estado: "error", mensaje: codigo === 401
-        ? "Tu sesi�n venci�. Ingresa nuevamente para continuar."
-        : "No tienes acceso a los cursos. Consulta al responsable de tu instituci�n." });
+        ? "Tu sesión venció. Ingresa nuevamente para continuar."
+        : "No tienes acceso a los cursos. Consulta al responsable de tu institución." });
     }
     const clases = crearControlClases({ api, mostrar: mostrarClases, alPerderAcceso: perderAcceso });
     const reproductor = crearReproductorClase({ api, video: document.getElementById("video-clase"), alPerderAcceso: perderAcceso,
@@ -622,7 +622,7 @@ async function prepararAcceso() {
       lista.replaceChildren();
       for (const archivo of vista.archivos) {
         const fila = document.createElement("li");
-        fila.textContent = `${archivo.nombre_original} - ${archivo.tamano_bytes} bytes - ${archivo.estado}`;
+        fila.textContent = `${archivo.nombre_original} — ${archivo.tamano_bytes} bytes — ${archivo.estado}`;
         if (archivo.estado === "disponible") {
           const boton = document.createElement("button");
           boton.type = "button";
@@ -741,7 +741,7 @@ async function prepararAcceso() {
     mostrar({ estado: "lista", mensaje: "Usa tu cuenta institucional para continuar." });
     if (esRetorno) await control.completar(direccionInicial);
   } catch {
-    estado.textContent = "El acceso al aula no est� disponible en este momento.";
+    estado.textContent = "El acceso al aula no está disponible en este momento.";
     ingresar.disabled = true;
   }
 }

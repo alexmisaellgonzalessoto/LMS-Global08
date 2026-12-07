@@ -31,7 +31,7 @@ export function crearControlMateriales({ api, mostrar, descargar, alPerderAcceso
     if (!seleccion || ocupada || noDisponible || (iniciada && siguiente === null)) return false;
     ocupada = true;
     const intento = version;
-    publicar("cargando", "Cargando los materiales del curso.");
+    publicar("cargando", "Cargando los materiales del curso…");
     try {
       const datos = await api.listarMateriales(seleccion.cursoId, siguiente);
       if (intento !== version) return false;
@@ -54,7 +54,7 @@ export function crearControlMateriales({ api, mostrar, descargar, alPerderAcceso
       archivos = [...archivos, ...pagina];
       siguiente = nuevoCursor;
       iniciada = true;
-      publicar(archivos.length ? "lista" : "vacia", archivos.length ? "Materiales actualizados." : "Este curso todav�a no tiene materiales disponibles para tu cuenta.");
+      publicar(archivos.length ? "lista" : "vacia", archivos.length ? "Materiales actualizados." : "Este curso todavía no tiene materiales disponibles para tu cuenta.");
       return true;
     } catch (error) {
       if (intento !== version) return false;
@@ -62,8 +62,8 @@ export function crearControlMateriales({ api, mostrar, descargar, alPerderAcceso
       noDisponible = error?.estado === 404;
       if (noDisponible) { archivos = []; siguiente = null; }
       publicar(noDisponible ? "no_disponible" : "error", noDisponible
-        ? "El curso ya no est� disponible para tu cuenta."
-        : "No se pudieron cargar los materiales. Int�ntalo nuevamente.");
+        ? "El curso ya no está disponible para tu cuenta."
+        : "No se pudieron cargar los materiales. Inténtalo nuevamente.");
       return false;
     } finally {
       if (intento === version) ocupada = false;
@@ -74,7 +74,7 @@ export function crearControlMateriales({ api, mostrar, descargar, alPerderAcceso
     if (!seleccion || descargando !== null || !archivos.some(archivo => archivo.id === archivoId && archivo.estado === "disponible")) return false;
     descargando = archivoId;
     const intento = version;
-    publicar("descargando", "Preparando la descarga del material.");
+    publicar("descargando", "Preparando la descarga del material…");
     try {
       const datos = await api.descargarMaterial(seleccion.cursoId, archivoId);
       if (intento !== version) return false;
@@ -88,14 +88,14 @@ export function crearControlMateriales({ api, mostrar, descargar, alPerderAcceso
           destino.searchParams.getAll("X-Amz-Expires").length !== 1 || destino.searchParams.get("X-Amz-Expires") !== String(descarga.vence_en_segundos)) throw new Error();
       descargar(destino.href);
       descargando = null;
-      publicar("lista", "La descarga se abri� en tu navegador.");
+      publicar("lista", "La descarga se abrió en tu navegador.");
       return true;
     } catch (error) {
       if (intento !== version) return false;
       descargando = null;
       if (!denegar(error)) publicar("error_descarga", error?.estado === 404
-        ? "El material ya no est� disponible para descargar."
-        : "No se pudo preparar la descarga. Int�ntalo nuevamente.");
+        ? "El material ya no está disponible para descargar."
+        : "No se pudo preparar la descarga. Inténtalo nuevamente.");
       return false;
     } finally {
       if (intento === version) descargando = null;

@@ -45,7 +45,7 @@ test("La API envia solo porcentaje y retroalimentacion y admite los 4000 caracte
   const api = crearClienteApi({ urlBase: "https://api.ejemplo.com", obtenerToken: () => "token", solicitar: async (_url, o) => {
     opciones = o; return new Response("{}", { headers: { "Content-Type": "application/json" } });
   } });
-  await api.calificarEntrega(id(1), id(2), id(3), 0, "�".repeat(4000));
-  assert.equal(opciones.method, "PUT"); assert.deepEqual(JSON.parse(opciones.body), { porcentaje: 0, retroalimentacion: "�".repeat(4000) });
+  await api.calificarEntrega(id(1), id(2), id(3), 0, "ñ".repeat(4000));
+  assert.equal(opciones.method, "PUT"); assert.deepEqual(JSON.parse(opciones.body), { porcentaje: 0, retroalimentacion: "ñ".repeat(4000) });
   await assert.rejects(api.calificarEntrega(id(1), id(2), id(3), 101, ""), { estado: 400 });
 });
