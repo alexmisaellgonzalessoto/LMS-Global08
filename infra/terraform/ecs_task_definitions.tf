@@ -77,6 +77,7 @@ resource "aws_ecs_task_definition" "microservicios" {
   depends_on = [
     aws_iam_role_policy_attachment.ecs_execution,
     aws_iam_role_policy.ecs_execution_database,
+    aws_iam_role_policy.streaming_reproduccion,
     aws_iam_role_policy.archivos_materiales
   ]
 }
