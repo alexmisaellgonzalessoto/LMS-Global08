@@ -5,7 +5,7 @@ export function crearControlSesion({ api, mostrar, alPerderAcceso = () => {} }) 
   let ocupada = false;
   let version = 0;
   function publicar(estado, mensaje, sesion = null) {
-    mostrar({ activa: seleccion !== null, titulo: seleccion?.titulo || "", estado, mensaje, sesion });
+    mostrar({ activa: seleccion !== null, cursoId: seleccion?.cursoId || null, claseId: seleccion?.claseId || null, titulo: seleccion?.titulo || "", estado, mensaje, sesion });
   }
   function limpiar() {
     version++;
@@ -27,7 +27,7 @@ export function crearControlSesion({ api, mostrar, alPerderAcceso = () => {} }) 
           (s.estado === "en_curso" && s.finalizada_en !== null) ||
           (s.estado === "finalizada" && (!fecha(s.finalizada_en) || Date.parse(s.finalizada_en) < Date.parse(s.iniciada_en)))) throw new Error();
       publicar("lista", { programada: "La sesion esta programada y aun no ha comenzado.", en_curso: "La sesion esta en curso.", finalizada: "La sesion ya finalizo." }[s.estado],
-        { id: s.id, clase_id: s.clase_id, curso_id: seleccion.cursoId, estado: s.estado, creada_en: s.creada_en, iniciada_en: s.iniciada_en, finalizada_en: s.finalizada_en });
+        { id: s.id, docente_id: s.docente_id, clase_id: s.clase_id, curso_id: seleccion.cursoId, estado: s.estado, creada_en: s.creada_en, iniciada_en: s.iniciada_en, finalizada_en: s.finalizada_en });
       return true;
     } catch (error) {
       if (actual !== version) return false;

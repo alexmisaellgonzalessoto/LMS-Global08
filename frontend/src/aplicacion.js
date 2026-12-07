@@ -14,6 +14,7 @@ import { crearControlIntento } from "./control_intento.js";
 import { crearControlSesion } from "./control_sesion.js";
 import { crearReproductorClase } from "./reproductor_clase.js";
 import { crearControlNotificaciones } from "./control_notificaciones.js";
+import { crearGestionSesion } from "./gestion_sesion.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
@@ -407,7 +408,25 @@ async function prepararAcceso() {
       }
     });
     document.getElementById("reproducir-clase").addEventListener("click", () => { void reproductor.reproducir(); });
+    const gestionSesion = crearGestionSesion({ api, alPerderAcceso: perderAcceso, actualizar: () => sesionClase.consultar(), mostrar: vista => {
+      document.getElementById("gestion-sesion").hidden = !vista.visible;
+      document.getElementById("estado-gestion-sesion").textContent = vista.mensaje;
+      document.getElementById("programar-sesion").disabled = !vista.puedeProgramar;
+      document.getElementById("iniciar-sesion-clase").disabled = !vista.puedeIniciar;
+      document.getElementById("finalizar-sesion-clase").disabled = !vista.puedeFinalizar;
+      document.getElementById("confirmar-fin-sesion").disabled = !vista.puedeFinalizar;
+      document.getElementById("confirmar-fin-sesion").checked = false;
+    } });
+    document.getElementById("programar-sesion").addEventListener("click", () => { void gestionSesion.ejecutar("programar"); });
+    document.getElementById("iniciar-sesion-clase").addEventListener("click", () => { void gestionSesion.ejecutar("iniciar"); });
+    document.getElementById("finalizar-sesion-clase").addEventListener("click", () => {
+      if (document.getElementById("confirmar-fin-sesion").checked) void gestionSesion.ejecutar("finalizar", true);
+      else document.getElementById("estado-gestion-sesion").textContent = "Confirma primero que quieres finalizar la sesion.";
+    });
     const sesionClase = crearControlSesion({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
+      gestionSesion.seleccionar({ cursoId: vista.cursoId, claseId: vista.claseId, usuarioId: perfilActivo?.id,
+        docente: perfilActivo?.roles?.includes("docentes") === true,
+        docenteId: vista.sesion?.docente_id, estado: vista.estado === "no_disponible" ? "sin_sesion" : vista.sesion?.estado });
       reproductor.seleccionar(vista.sesion?.curso_id, vista.sesion?.clase_id, vista.sesion?.estado === "en_curso");
       document.getElementById("sesion-clase").hidden = !vista.activa;
       document.getElementById("titulo-sesion").textContent = vista.titulo;

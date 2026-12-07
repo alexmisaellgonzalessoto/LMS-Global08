@@ -88,6 +88,11 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    gestionarSesion(cursoId, claseId, accion) {
+      if (![cursoId, claseId].every(valor => typeof valor === "string" && uuid.test(valor)) || !["programar", "iniciar", "finalizar"].includes(accion)) return Promise.reject(new ErrorApi(400));
+      const sufijo = { programar: "", iniciar: "/inicio", finalizar: "/finalizacion" }[accion];
+      return consultar(`/api/streaming/cursos/${cursoId}/clases/${claseId}/sesion${sufijo}`, null, { metodo: "POST", contenido: {} });
+    },
     listarNotificaciones: (despues = null) => consultar("/api/notificaciones", despues),
     marcarNotificacionLeida(id) {
       if (typeof id !== "string" || !uuid.test(id)) return Promise.reject(new ErrorApi(400));

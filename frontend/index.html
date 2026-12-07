@@ -86,6 +86,14 @@
       <section id="sesion-clase" aria-labelledby="titulo-sesion" tabindex="-1" hidden>
         <h3 id="titulo-sesion"></h3>
         <p id="estado-sesion" class="estado" role="status" aria-live="polite"></p>
+        <div id="gestion-sesion" hidden>
+          <h4>Gestion de tu sesion</h4>
+          <p id="estado-gestion-sesion" class="estado" role="status" aria-live="polite"></p>
+          <button id="programar-sesion" class="boton secundario" type="button" disabled>Programar sesion</button>
+          <button id="iniciar-sesion-clase" class="boton secundario" type="button" disabled>Iniciar sesion</button>
+          <label><input id="confirmar-fin-sesion" type="checkbox" disabled> Confirmo que quiero finalizar la sesion en vivo.</label>
+          <button id="finalizar-sesion-clase" class="boton secundario" type="button" disabled>Finalizar sesion</button>
+        </div>
         <div id="reproduccion-clase" hidden>
           <p id="estado-video" class="estado" role="status" aria-live="polite"></p>
           <button id="reproducir-clase" class="boton secundario" type="button">Ver clase en vivo</button>
