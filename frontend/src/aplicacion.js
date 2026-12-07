@@ -13,6 +13,7 @@ import { crearControlResultado } from "./control_resultado.js";
 import { crearControlIntento } from "./control_intento.js";
 import { crearControlSesion } from "./control_sesion.js";
 import { crearReproductorClase } from "./reproductor_clase.js";
+import { crearControlNotificaciones } from "./control_notificaciones.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
@@ -350,13 +351,49 @@ async function prepararAcceso() {
       origen: window.location.origin, permitirLocal
     });
     const api = crearClienteApi({ urlBase: configuracion.api_base, obtenerToken: sesion.obtenerToken, permitirLocal });
+    const notificaciones = crearControlNotificaciones({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
+      document.getElementById("estado-notificaciones").textContent = vista.mensaje;
+      document.getElementById("cantidad-notificaciones").textContent = `${vista.sinLeerConsultadas} sin leer entre los avisos consultados`;
+      document.getElementById("mas-notificaciones").hidden = vista.siguiente === null;
+      document.getElementById("mas-notificaciones").disabled = vista.ocupada;
+      document.getElementById("actualizar-notificaciones").disabled = vista.ocupada;
+      const lista = document.getElementById("lista-notificaciones");
+      lista.setAttribute("aria-busy", String(vista.ocupada));
+      lista.replaceChildren(...vista.notificaciones.map(n => {
+        const fila = document.createElement("li");
+        fila.className = "tarjeta-clase";
+        const titulo = document.createElement("h3"); titulo.textContent = n.titulo;
+        const mensaje = document.createElement("p"); mensaje.className = "descripcion-curso"; mensaje.textContent = n.mensaje;
+        const fecha = document.createElement("time"); fecha.dateTime = n.creada_en; fecha.textContent = horarioPeru.format(new Date(n.creada_en));
+        const lectura = document.createElement("p"); lectura.textContent = n.leida_en ? "Leida" : "Sin leer";
+        fila.append(titulo, fecha, mensaje, lectura);
+        if (!n.leida_en) {
+          const boton = document.createElement("button"); boton.type = "button"; boton.className = "boton secundario";
+          boton.textContent = "Marcar como leida"; boton.disabled = vista.ocupada;
+          boton.setAttribute("aria-label", `Marcar como leida: ${n.titulo}`);
+          boton.addEventListener("click", () => { void notificaciones.marcarLeida(n.id); }); fila.append(boton);
+        }
+        return fila;
+      }));
+    } });
+    document.getElementById("abrir-notificaciones").addEventListener("click", () => {
+      document.getElementById("notificaciones-aula").hidden = false;
+      void notificaciones.abrir();
+      document.getElementById("titulo-notificaciones").focus();
+    });
+    document.getElementById("cerrar-notificaciones").addEventListener("click", () => {
+      document.getElementById("notificaciones-aula").hidden = true;
+      document.getElementById("abrir-notificaciones").focus();
+    });
+    document.getElementById("mas-notificaciones").addEventListener("click", () => { void notificaciones.cargar(); });
+    document.getElementById("actualizar-notificaciones").addEventListener("click", () => { void notificaciones.cargar(true); });
     function perderAcceso(codigo) {
       try { sesion.cerrarSesion(); } catch {}
       clases.limpiar(); sesionClase.limpiar();
       tareas.limpiar(); evaluaciones.limpiar(); resultado.limpiar(); intento.limpiar();
       materiales.limpiar();
       entrega.limpiar();
-      cursos.limpiar();
+      cursos.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
       mostrar({ estado: "error", mensaje: codigo === 401
         ? "Tu sesi�n venci�. Ingresa nuevamente para continuar."
         : "No tienes acceso a los cursos. Consulta al responsable de tu instituci�n." });
@@ -570,7 +607,7 @@ async function prepararAcceso() {
           tareas.limpiar(); evaluaciones.limpiar(); resultado.limpiar(); intento.limpiar();
           materiales.limpiar();
           entrega.limpiar();
-          cursos.limpiar();
+          cursos.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
         }
         mostrar(vista);
         if (vista.estado === "autenticada") void cursos.cargar();

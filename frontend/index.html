@@ -48,8 +48,17 @@
   <main class="aula" id="aula" hidden>
     <header class="cabecera-aula">
       <span class="marca"><span class="simbolo" aria-hidden="true">G<span>08</span></span><span>LMS Global08</span></span>
-      <div class="cuenta-aula"><span id="nombre-aula"></span><button class="salir-aula" id="salir-aula" type="button">Cerrar sesi�n</button></div>
+      <button id="abrir-notificaciones" class="salir-aula" type="button">Notificaciones</button><div class="cuenta-aula"><span id="nombre-aula"></span><button class="salir-aula" id="salir-aula" type="button">Cerrar sesi�n</button></div>
     </header>
+    <section id="notificaciones-aula" class="contenido-aula" aria-labelledby="titulo-notificaciones" hidden>
+      <button id="cerrar-notificaciones" class="volver-cursos" type="button">Cerrar notificaciones</button>
+      <h2 id="titulo-notificaciones" tabindex="-1">Mis notificaciones</h2>
+      <p id="cantidad-notificaciones"></p>
+      <p id="estado-notificaciones" class="estado" role="status" aria-live="polite"></p>
+      <ul id="lista-notificaciones" class="lista-clases" aria-label="Tus notificaciones"></ul>
+      <button id="mas-notificaciones" class="boton secundario" type="button" hidden>Mostrar mas avisos</button>
+      <button id="actualizar-notificaciones" class="boton secundario" type="button">Actualizar avisos</button>
+    </section>
     <section class="contenido-aula" id="contenido-aula" aria-labelledby="titulo-cursos" tabindex="-1">
       <p class="etiqueta etiqueta-oscura">TU ESPACIO DE APRENDIZAJE</p>
       <h1 id="titulo-cursos">Mis cursos</h1>
