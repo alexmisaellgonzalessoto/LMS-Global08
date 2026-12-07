@@ -10,13 +10,15 @@
   "scripts": {
     "migraciones:plan": "node herramientas/migrar.js --plan",
     "migraciones:aplicar": "node herramientas/migrar.js --aplicar",
+    "institucion:plan": "node herramientas/inicializar_institucion.js --plan",
+    "institucion:iniciar": "node herramientas/inicializar_institucion.js --aplicar",
     "start": "node src/servidor.js",
     "publicar:eventos": "node src/publicar_eventos_tareas.js",
     "recordar:clases": "node src/ejecutar_recordatorios_clases.js",
     "enviar:notificaciones": "node src/enviar_notificaciones.js",
     "recuperar:archivo": "node src/ejecutar_recuperacion_archivo.js",
     "empaquetar:lambdas": "node herramientas/empaquetar_lambdas.js",
-    "comprobar": "node --check src/servidor.js && node --check src/autenticacion.js && node --check herramientas/migrar.js",
+    "comprobar": "node --check src/servidor.js && node --check src/autenticacion.js && node --check herramientas/migrar.js && node --check herramientas/inicializar_institucion.js",
     "auditar:dependencias": "npm audit --package-lock-only --omit=dev --audit-level=high",
     "test": "node --test --test-concurrency=2 pruebas/*.test.js"
   },
