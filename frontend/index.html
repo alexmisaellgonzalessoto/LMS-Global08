@@ -109,6 +109,14 @@
       </div>
       </div>
       <div id="panel-tareas" role="tabpanel" aria-labelledby="tab-tareas" tabindex="0" hidden>
+        <section id="revision-entregas" aria-labelledby="titulo-revision" tabindex="-1" hidden>
+          <button id="cerrar-revision" class="volver-cursos" type="button">Cerrar revision</button>
+          <h3 id="titulo-revision"></h3>
+          <p id="estado-revision" class="estado" role="status" aria-live="polite"></p>
+          <ul id="lista-entregas" class="lista-clases" aria-label="Entregas de la tarea"></ul>
+          <button id="mas-entregas" class="boton secundario" type="button" hidden>Mostrar mas entregas</button>
+          <button id="actualizar-entregas" class="boton secundario" type="button">Actualizar entregas</button>
+        </section>
         <div id="listado-tareas">
         <p class="estado" id="estado-tareas" role="status" aria-live="polite" aria-atomic="true"></p>
         <ul class="lista-clases" id="lista-tareas" aria-label="Tareas del curso"></ul>

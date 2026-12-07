@@ -15,6 +15,7 @@ import { crearControlSesion } from "./control_sesion.js";
 import { crearReproductorClase } from "./reproductor_clase.js";
 import { crearControlNotificaciones } from "./control_notificaciones.js";
 import { crearGestionSesion } from "./gestion_sesion.js";
+import { crearControlRevision } from "./control_revision.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
@@ -27,6 +28,7 @@ let descargarMaterial = () => {};
 let abrirResultado = () => {};
 let abrirIntento = () => {};
 let abrirSesion = () => {};
+let abrirRevision = () => {};
 const seccionesCurso = ["clases", "tareas", "materiales", "evaluaciones"];
 const horarioPeru = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "short" });
 
@@ -184,6 +186,14 @@ function mostrarTareas(vista) {
     descripcion.className = "descripcion-curso";
     descripcion.textContent = tarea.descripcion || "Sin descripci�n.";
     elemento.append(publicacion, titulo, limite, descripcion);
+    if (perfilActivo?.roles?.some(rol => ["docentes", "administradores", "responsables_institucion"].includes(rol))) {
+      const revisar = document.createElement("button");
+      revisar.type = "button"; revisar.className = "boton secundario";
+      revisar.textContent = "Revisar entregas";
+      revisar.setAttribute("aria-label", `Revisar entregas de ${tarea.titulo}`);
+      revisar.addEventListener("click", () => { abrirRevision(tarea); });
+      elemento.append(revisar);
+    }
     if (tarea.publicada && Array.isArray(perfilActivo?.roles) && perfilActivo.roles.includes("estudiantes")) {
       const abrir = document.createElement("button");
       abrir.type = "button";
@@ -391,7 +401,7 @@ async function prepararAcceso() {
     function perderAcceso(codigo) {
       try { sesion.cerrarSesion(); } catch {}
       clases.limpiar(); sesionClase.limpiar();
-      tareas.limpiar(); evaluaciones.limpiar(); resultado.limpiar(); intento.limpiar();
+      tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultado.limpiar(); intento.limpiar();
       materiales.limpiar();
       entrega.limpiar();
       cursos.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
@@ -446,6 +456,32 @@ async function prepararAcceso() {
     };
     document.getElementById("consultar-sesion").addEventListener("click", () => { void sesionClase.consultar(); });
     const tareas = crearControlTareas({ api, mostrar: mostrarTareas, alPerderAcceso: perderAcceso });
+    const revision = crearControlRevision({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
+      document.getElementById("revision-entregas").hidden = !vista.activa;
+      document.getElementById("titulo-revision").textContent = vista.titulo;
+      document.getElementById("estado-revision").textContent = vista.mensaje;
+      document.getElementById("mas-entregas").hidden = vista.siguiente === null;
+      document.getElementById("mas-entregas").disabled = vista.ocupada;
+      document.getElementById("actualizar-entregas").disabled = vista.ocupada;
+      const lista = document.getElementById("lista-entregas");
+      lista.setAttribute("aria-busy", String(vista.ocupada));
+      lista.replaceChildren(...vista.entregas.map(e => {
+        const fila = document.createElement("li"); fila.className = "tarjeta-clase";
+        const nombre = document.createElement("h3"); nombre.textContent = e.nombre;
+        const fecha = document.createElement("time"); fecha.dateTime = e.entregada_en; fecha.textContent = horarioPeru.format(new Date(e.entregada_en));
+        const contenido = document.createElement("p"); contenido.className = "descripcion-curso"; contenido.textContent = e.contenido;
+        fila.append(nombre, fecha, contenido); return fila;
+      }));
+    } });
+    abrirRevision = tarea => {
+      if (cursoSeleccionado) {
+        void revision.abrir(cursoSeleccionado.id, tarea, perfilActivo?.roles);
+        document.getElementById("revision-entregas").focus();
+      }
+    };
+    document.getElementById("mas-entregas").addEventListener("click", () => { void revision.cargar(); });
+    document.getElementById("actualizar-entregas").addEventListener("click", () => { void revision.cargar(true); });
+    document.getElementById("cerrar-revision").addEventListener("click", () => { revision.limpiar(); });
     const evaluaciones = crearControlEvaluaciones({ api, mostrar: mostrarEvaluaciones, alPerderAcceso: perderAcceso });
     const intento = crearControlIntento({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
       document.getElementById("intento-evaluacion").hidden = !vista.activa;
@@ -609,7 +645,7 @@ async function prepararAcceso() {
       sesionClase.limpiar();
       materiales.limpiar();
       entrega.limpiar();
-      tareas.limpiar(); evaluaciones.limpiar(); resultado.limpiar(); intento.limpiar();
+      tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultado.limpiar(); intento.limpiar();
       pestanaCurso = "clases";
       void clases.abrir(curso);
     };
@@ -623,7 +659,7 @@ async function prepararAcceso() {
       mostrar: vista => {
         if (vista.estado !== "autenticada") {
           clases.limpiar(); sesionClase.limpiar();
-          tareas.limpiar(); evaluaciones.limpiar(); resultado.limpiar(); intento.limpiar();
+          tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultado.limpiar(); intento.limpiar();
           materiales.limpiar();
           entrega.limpiar();
           cursos.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
@@ -639,7 +675,7 @@ async function prepararAcceso() {
     document.getElementById("salir-aula").addEventListener("click", () => { control.salir(); });
     document.getElementById("mas-cursos").addEventListener("click", () => { void cursos.cargar(); });
     document.getElementById("reintentar-cursos").addEventListener("click", () => { void cursos.cargar(); });
-    document.getElementById("volver-cursos").addEventListener("click", () => { entrega.limpiar(); materiales.limpiar(); clases.limpiar(); sesionClase.limpiar(); tareas.limpiar(); evaluaciones.limpiar(); resultado.limpiar(); intento.limpiar(); });
+    document.getElementById("volver-cursos").addEventListener("click", () => { entrega.limpiar(); materiales.limpiar(); clases.limpiar(); sesionClase.limpiar(); tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultado.limpiar(); intento.limpiar(); });
     document.getElementById("mas-clases").addEventListener("click", () => { void clases.cargar(); });
     document.getElementById("reintentar-clases").addEventListener("click", () => { void clases.cargar(); });
     function seleccionarPestana(nombre) {
