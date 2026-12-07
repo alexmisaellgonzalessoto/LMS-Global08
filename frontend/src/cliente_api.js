@@ -104,6 +104,19 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    cargarMaterial(cursoId, { accion, archivoId = null, metadatos } = {}) {
+      if (typeof cursoId !== "string" || !uuid.test(cursoId)) return Promise.reject(new ErrorApi(400));
+      const ruta = `/api/archivos/cursos/${cursoId}`;
+      if (accion === "registrar") {
+        if (!metadatos || typeof metadatos.nombre_original !== "string" || !metadatos.nombre_original.trim() || metadatos.nombre_original.length > 255 || /[\u0000-\u001f\u007f/\\]/.test(metadatos.nombre_original) ||
+            typeof metadatos.tipo_contenido !== "string" || metadatos.tipo_contenido.length > 255 || !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(metadatos.tipo_contenido) ||
+            !Number.isSafeInteger(metadatos.tamano_bytes) || metadatos.tamano_bytes < 1) return Promise.reject(new ErrorApi(400));
+        const { nombre_original, tipo_contenido, tamano_bytes } = metadatos;
+        return consultar(ruta, null, { metodo: "POST", contenido: { nombre_original, tipo_contenido, tamano_bytes } });
+      }
+      if (typeof archivoId !== "string" || !uuid.test(archivoId) || !["carga", "confirmacion"].includes(accion)) return Promise.reject(new ErrorApi(400));
+      return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
+    },
     eliminarPregunta(cursoId, evaluacionId, preguntaId) {
       if (![cursoId, evaluacionId, preguntaId].every(v => typeof v === "string" && uuid.test(v))) return Promise.reject(new ErrorApi(400));
       return consultar(`/api/evaluaciones/cursos/${cursoId}/${evaluacionId}/preguntas/${preguntaId}`, null, { metodo: "DELETE" });

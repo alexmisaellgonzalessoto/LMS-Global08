@@ -1,12 +1,12 @@
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function validarCarga(carga, seleccion, archivoId, archivo) {
+export function validarCarga(carga, seleccion, archivoId, archivo, ambito = "entregas") {
   const destino = new URL(carga?.url);
   const encabezados = carga?.encabezados;
-  if (carga.metodo !== "PUT" || !Number.isInteger(carga.vence_en_segundos) || carga.vence_en_segundos < 1 || carga.vence_en_segundos > 300 ||
+  if (!["entregas", "cursos"].includes(ambito) || carga.metodo !== "PUT" || !Number.isInteger(carga.vence_en_segundos) || carga.vence_en_segundos < 1 || carga.vence_en_segundos > 300 ||
       destino.protocol !== "https:" || destino.port || destino.username || destino.password || destino.hash ||
       !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]\.s3\.us-east-2\.amazonaws\.com$/.test(destino.hostname) ||
-      destino.pathname !== `/instituciones/${seleccion.institucionId}/entregas/${seleccion.entregaId}/archivos/${archivoId}` ||
+      destino.pathname !== `/instituciones/${seleccion.institucionId}/${ambito}/${ambito === "cursos" ? seleccion.cursoId : seleccion.entregaId}/archivos/${archivoId}` ||
       destino.searchParams.getAll("X-Amz-Signature").length !== 1 || !/^[a-f0-9]{64}$/i.test(destino.searchParams.get("X-Amz-Signature") || "") ||
       destino.searchParams.getAll("X-Amz-Expires").length !== 1 || destino.searchParams.get("X-Amz-Expires") !== String(carga.vence_en_segundos) ||
       !encabezados || Object.keys(encabezados).length !== 3 || encabezados["Content-Type"] !== (archivo.type || "application/octet-stream") ||

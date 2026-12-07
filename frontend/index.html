@@ -310,6 +310,15 @@
         <button id="reintentar-evaluaciones" class="boton secundario" type="button" hidden>Volver a intentar</button>
       </div>
       <div id="panel-materiales" role="tabpanel" aria-labelledby="tab-materiales" tabindex="0" hidden>
+        <section id="carga-materiales" aria-labelledby="titulo-carga-materiales" hidden>
+          <h3 id="titulo-carga-materiales">Agregar material al curso</h3>
+          <p id="estado-carga-material" class="estado" role="status" aria-live="polite"></p>
+          <p id="material-pendiente"></p>
+          <label>Archivo del curso <input id="archivo-material" type="file"></label>
+          <button id="subir-material" class="boton secundario" type="button">Subir archivo seleccionado</button>
+          <button id="comprobar-material-pendiente" class="boton secundario" type="button" hidden>Comprobar archivo pendiente</button>
+        </section>
+        <button id="actualizar-lista-materiales" class="volver-cursos" type="button">Actualizar materiales</button>
         <p class="estado" id="estado-materiales" role="status" aria-live="polite" aria-atomic="true"></p>
         <ul class="lista-clases" id="lista-materiales" aria-label="Materiales del curso"></ul>
         <div class="acciones-cursos">

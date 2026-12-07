@@ -24,6 +24,7 @@ import { crearGestionInscripciones } from "./gestion_inscripciones.js";
 import { crearGestionClases } from "./gestion_clases.js";
 import { crearGestionEvaluaciones } from "./gestion_evaluaciones.js";
 import { crearGestionPreguntas } from "./gestion_preguntas.js";
+import { crearCargaMateriales } from "./carga_materiales.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
@@ -33,6 +34,7 @@ let perfilActivo = null;
 let abrirEntrega = () => {};
 let entregaVisible = null;
 let descargarMaterial = () => {};
+let comprobarMaterial = () => {};
 let abrirResultado = () => {};
 let abrirIntento = () => {};
 let abrirSesion = () => {};
@@ -383,6 +385,10 @@ function mostrarMateriales(vista) {
     boton.setAttribute("aria-label", `Descargar ${archivo.nombre_original}`);
     boton.addEventListener("click", () => { descargarMaterial(archivo.id); });
     elemento.append(nombre, datos, boton);
+    if (archivo.estado === "pendiente" && perfilActivo?.roles?.some(r => ["docentes", "administradores", "responsables_institucion"].includes(r))) {
+      const comprobar = document.createElement("button"); comprobar.type = "button"; comprobar.className = "boton secundario";
+      comprobar.textContent = "Comprobar carga pendiente"; comprobar.addEventListener("click", () => { comprobarMaterial(archivo); }); elemento.append(comprobar);
+    }
     return elemento;
   }));
   lista.setAttribute("aria-busy", String(vista.estado === "cargando"));
@@ -448,7 +454,7 @@ async function prepararAcceso() {
       tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultadosDocente.limpiar(); resultado.limpiar(); intento.limpiar();
       materiales.limpiar();
       entrega.limpiar();
-      cursos.limpiar(); gestionTareas.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
+      cursos.limpiar(); gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
       mostrar({ estado: "error", mensaje: codigo === 401
         ? "Tu sesión venció. Ingresa nuevamente para continuar."
         : "No tienes acceso a los cursos. Consulta al responsable de tu institución." });
@@ -545,7 +551,7 @@ async function prepararAcceso() {
       if (cursoSeleccionado && gestionTareas.abrir(cursoSeleccionado.id, perfilActivo?.roles, tarea)) document.getElementById("titulo-gestion-tarea").focus();
     };
     document.getElementById("nueva-tarea").addEventListener("click", () => { abrirGestionTarea(); });
-    document.getElementById("cerrar-gestion-tarea").addEventListener("click", () => { gestionTareas.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); });
+    document.getElementById("cerrar-gestion-tarea").addEventListener("click", () => { gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); });
     const editarTarea = () => gestionTareas.editar({ titulo: document.getElementById("titulo-tarea-nueva").value,
       descripcion: document.getElementById("descripcion-tarea-nueva").value, fecha: document.getElementById("limite-tarea-nueva").value });
     for (const id of ["titulo-tarea-nueva", "descripcion-tarea-nueva", "limite-tarea-nueva"]) document.getElementById(id).addEventListener("input", editarTarea);
@@ -879,6 +885,30 @@ async function prepararAcceso() {
       }
     });
     descargarMaterial = archivoId => { void materiales.descargar(archivoId); };
+    const cargaMateriales = crearCargaMateriales({ api, alPerderAcceso: perderAcceso,
+      alActualizar: () => { const cursoId = cursoSeleccionado?.id; if (cursoId) { materiales.limpiar(); void materiales.abrir(cursoId, perfilActivo?.institucion_id); } },
+      mostrar: vista => {
+        document.getElementById("carga-materiales").hidden = !vista.activa;
+        document.getElementById("estado-carga-material").textContent = vista.mensaje;
+        document.getElementById("archivo-material").disabled = vista.ocupada || vista.registroIncierto;
+        document.getElementById("subir-material").disabled = vista.ocupada || vista.registroIncierto;
+        document.getElementById("comprobar-material-pendiente").hidden = vista.pendiente === null;
+        document.getElementById("comprobar-material-pendiente").disabled = vista.ocupada;
+        document.getElementById("material-pendiente").textContent = vista.pendiente ? `Carga pendiente: ${vista.pendiente.nombre_original} (${vista.pendiente.tamano_bytes} bytes)` : "";
+        if (!vista.activa) document.getElementById("archivo-material").value = "";
+      }
+    });
+    comprobarMaterial = archivo => { void cargaMateriales.comprobar(archivo); };
+    document.getElementById("subir-material").addEventListener("click", () => {
+      const archivo = document.getElementById("archivo-material").files[0];
+      if (archivo) void cargaMateriales.subir(archivo).then(confirmado => { if (confirmado) document.getElementById("archivo-material").value = ""; });
+      else document.getElementById("estado-carga-material").textContent = "Selecciona primero un archivo para agregar al curso.";
+    });
+    document.getElementById("comprobar-material-pendiente").addEventListener("click", () => { void cargaMateriales.comprobar(); });
+    document.getElementById("actualizar-lista-materiales").addEventListener("click", () => {
+      const cursoId = cursoSeleccionado?.id; if (cursoId) { materiales.limpiar(); void materiales.abrir(cursoId, perfilActivo?.institucion_id); }
+    });
+    document.getElementById("volver-cursos").addEventListener("click", () => { cargaMateriales.limpiar(); });
     const calificacion = crearControlCalificacion({ api, mostrar: mostrarCalificacion, alPerderAcceso: perderAcceso });
     const adjuntos = crearControlAdjuntos({ api, alPerderAcceso: perderAcceso,
       descargar: destino => {
@@ -998,7 +1028,7 @@ async function prepararAcceso() {
     document.getElementById("formulario-curso").addEventListener("submit", evento => { evento.preventDefault(); editarCurso(); void gestionCursos.crear(); });
     document.getElementById("actualizar-cursos").addEventListener("click", () => { cursos.limpiar(); void cursos.cargar(); });
     abrirCurso = curso => {
-      gestionTareas.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar();
+      gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar();
       sesionClase.limpiar();
       materiales.limpiar();
       entrega.limpiar();
@@ -1019,7 +1049,7 @@ async function prepararAcceso() {
           tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultadosDocente.limpiar(); resultado.limpiar(); intento.limpiar();
           materiales.limpiar();
           entrega.limpiar();
-          cursos.limpiar(); gestionTareas.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
+          cursos.limpiar(); gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
         }
         mostrar(vista);
         if (vista.estado === "autenticada") void cursos.cargar();
@@ -1041,7 +1071,10 @@ async function prepararAcceso() {
       actualizarPestanas();
       if (nombre === "tareas") void tareas.abrir(cursoSeleccionado.id);
       if (nombre === "evaluaciones") void evaluaciones.abrir(cursoSeleccionado.id);
-      if (nombre === "materiales") void materiales.abrir(cursoSeleccionado.id, perfilActivo.institucion_id);
+      if (nombre === "materiales") {
+        cargaMateriales.abrir(cursoSeleccionado.id, perfilActivo.institucion_id, perfilActivo.roles);
+        void materiales.abrir(cursoSeleccionado.id, perfilActivo.institucion_id);
+      }
     }
     for (const nombre of seccionesCurso) {
       const boton = document.getElementById(`tab-${nombre}`);
