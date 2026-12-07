@@ -172,6 +172,15 @@
       </div>
       <div id="panel-evaluaciones" role="tabpanel" aria-labelledby="tab-evaluaciones" tabindex="0" hidden>
         <p id="estado-evaluaciones" class="estado" role="status" aria-live="polite"></p>
+        <section id="resultados-docente" aria-labelledby="titulo-resultados-docente" hidden>
+          <button id="cerrar-resultados-docente" class="volver-cursos" type="button">Cerrar resultados</button>
+          <h3 id="titulo-resultados-docente" tabindex="-1"></h3>
+          <p id="estado-resultados-docente" class="estado" role="status" aria-live="polite"></p>
+          <p class="ayuda-entrega">Solo se muestran intentos finalizados, despues del cierre de la evaluacion. Los estudiantes sin intento finalizado no aparecen en este listado.</p>
+          <ul id="lista-resultados-docente" class="lista-clases" aria-label="Resultados de intentos finalizados"></ul>
+          <button id="mas-resultados-docente" class="boton secundario" type="button" hidden>Mostrar mas resultados</button>
+          <button id="actualizar-resultados-docente" class="boton secundario" type="button">Actualizar resultados</button>
+        </section>
         <section id="intento-evaluacion" aria-labelledby="titulo-intento" tabindex="-1" hidden>
           <h3 id="titulo-intento"></h3>
           <p id="estado-intento" class="estado" role="status" aria-live="polite"></p>
