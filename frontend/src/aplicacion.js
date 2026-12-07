@@ -12,6 +12,7 @@ import { crearControlEvaluaciones } from "./control_evaluaciones.js";
 import { crearControlResultado } from "./control_resultado.js";
 import { crearControlIntento } from "./control_intento.js";
 import { crearControlSesion } from "./control_sesion.js";
+import { crearReproductorClase } from "./reproductor_clase.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
@@ -361,7 +362,16 @@ async function prepararAcceso() {
         : "No tienes acceso a los cursos. Consulta al responsable de tu instituci�n." });
     }
     const clases = crearControlClases({ api, mostrar: mostrarClases, alPerderAcceso: perderAcceso });
+    const reproductor = crearReproductorClase({ api, video: document.getElementById("video-clase"), alPerderAcceso: perderAcceso,
+      mostrar: vista => {
+        document.getElementById("reproduccion-clase").hidden = !vista.disponible;
+        document.getElementById("estado-video").textContent = vista.mensaje;
+        document.getElementById("reproducir-clase").disabled = vista.estado === "cargando";
+      }
+    });
+    document.getElementById("reproducir-clase").addEventListener("click", () => { void reproductor.reproducir(); });
     const sesionClase = crearControlSesion({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
+      reproductor.seleccionar(vista.sesion?.curso_id, vista.sesion?.clase_id, vista.sesion?.estado === "en_curso");
       document.getElementById("sesion-clase").hidden = !vista.activa;
       document.getElementById("titulo-sesion").textContent = vista.titulo;
       document.getElementById("estado-sesion").textContent = vista.mensaje;
@@ -373,7 +383,8 @@ async function prepararAcceso() {
     } });
     abrirSesion = clase => {
       if (cursoSeleccionado) {
-        void sesionClase.abrir(cursoSeleccionado.id, clase);
+        const cursoId = cursoSeleccionado.id;
+        void sesionClase.abrir(cursoId, clase);
         document.getElementById("sesion-clase").focus();
       }
     };

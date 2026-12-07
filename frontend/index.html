@@ -77,6 +77,11 @@
       <section id="sesion-clase" aria-labelledby="titulo-sesion" tabindex="-1" hidden>
         <h3 id="titulo-sesion"></h3>
         <p id="estado-sesion" class="estado" role="status" aria-live="polite"></p>
+        <div id="reproduccion-clase" hidden>
+          <p id="estado-video" class="estado" role="status" aria-live="polite"></p>
+          <button id="reproducir-clase" class="boton secundario" type="button">Ver clase en vivo</button>
+          <video id="video-clase" controls playsinline preload="none" crossorigin="anonymous" aria-label="Reproductor de la clase en vivo"></video>
+        </div>
         <p id="fechas-sesion" class="horario-clase"></p>
         <button id="consultar-sesion" class="boton secundario" type="button">Actualizar estado de la sesion</button>
       </section>

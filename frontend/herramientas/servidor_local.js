@@ -8,7 +8,7 @@ const rutas = new Map([
   ["/acceso/retorno", ["index.html", "text/html; charset=utf-8"]],
   ["/estilos.css", ["estilos.css", "text/css; charset=utf-8"]],
   ["/configuracion.json", ["configuracion.json", "application/json; charset=utf-8"]],
-  ...["aplicacion", "control_acceso", "control_cursos", "control_clases", "control_tareas", "control_entrega", "control_calificacion", "control_materiales", "control_adjuntos", "control_evaluaciones", "control_resultado", "control_intento", "control_sesion", "cliente_api", "sesion_cognito"].map(nombre => [`/src/${nombre}.js`, [`src/${nombre}.js`, "text/javascript; charset=utf-8"]])
+  ...["aplicacion", "control_acceso", "control_cursos", "control_clases", "control_tareas", "control_entrega", "control_calificacion", "control_materiales", "control_adjuntos", "control_evaluaciones", "control_resultado", "control_intento", "control_sesion", "reproductor_clase", "cliente_api", "sesion_cognito"].map(nombre => [`/src/${nombre}.js`, [`src/${nombre}.js`, "text/javascript; charset=utf-8"]])
 ]);
 
 export function crearAtendedorInterfaz({ leer = readFile } = {}) {
@@ -16,7 +16,7 @@ export function crearAtendedorInterfaz({ leer = readFile } = {}) {
     respuesta.setHeader("Cache-Control", "no-store");
     respuesta.setHeader("X-Content-Type-Options", "nosniff");
     respuesta.setHeader("Referrer-Policy", "no-referrer");
-    respuesta.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'");
+    respuesta.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/hls.js@1.6.19/dist/hls.min.mjs; media-src 'self' blob: https://*.kinesisvideo.us-east-2.amazonaws.com; style-src 'self'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'none'");
     if (!["GET", "HEAD"].includes(solicitud.method)) {
       respuesta.setHeader("Allow", "GET, HEAD");
       respuesta.writeHead(405);
