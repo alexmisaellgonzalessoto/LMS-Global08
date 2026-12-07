@@ -31,7 +31,7 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
       return true;
     }
     if (calificacion) {
-      const contenido = await leerJson(solicitud);
+      const contenido = await leerJson(solicitud, { limite: 32768 });
       const datos = await servicio.calificar(solicitud.tokenAcceso, solicitud.usuario.id, calificacion[1], calificacion[2], calificacion[3], contenido);
       respuesta.writeHead(datos ? 200 : 404);
       respuesta.end(JSON.stringify(datos ? { calificacion: datos } : { mensaje: "Entrega, tarea o curso no encontrado." }));

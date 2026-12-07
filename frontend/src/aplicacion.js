@@ -470,7 +470,23 @@ async function prepararAcceso() {
         const nombre = document.createElement("h3"); nombre.textContent = e.nombre;
         const fecha = document.createElement("time"); fecha.dateTime = e.entregada_en; fecha.textContent = horarioPeru.format(new Date(e.entregada_en));
         const contenido = document.createElement("p"); contenido.className = "descripcion-curso"; contenido.textContent = e.contenido;
-        fila.append(nombre, fecha, contenido); return fila;
+        const formulario = document.createElement("form");
+        const etiqueta = document.createElement("label"); etiqueta.textContent = "Porcentaje (0 a 100)";
+        const porcentaje = document.createElement("input"); porcentaje.type = "number"; porcentaje.min = "0"; porcentaje.max = "100"; porcentaje.step = "0.01";
+        porcentaje.required = true; porcentaje.disabled = vista.ocupada; porcentaje.value = vista.borradores[e.id]?.porcentaje ?? "";
+        etiqueta.append(porcentaje);
+        const comentario = document.createElement("label"); comentario.textContent = "Retroalimentacion";
+        const texto = document.createElement("textarea"); texto.maxLength = 4000; texto.rows = 3; texto.disabled = vista.ocupada;
+        texto.value = vista.borradores[e.id]?.retroalimentacion ?? ""; comentario.append(texto);
+        const guardar = document.createElement("button"); guardar.type = "submit"; guardar.className = "boton secundario";
+        guardar.textContent = "Guardar calificacion"; guardar.disabled = vista.ocupada;
+        const editar = () => revision.editar(e.id, porcentaje.value, texto.value);
+        porcentaje.addEventListener("input", editar); texto.addEventListener("input", editar);
+        formulario.addEventListener("submit", evento => { evento.preventDefault(); editar(); void revision.calificar(e.id); });
+        formulario.append(etiqueta, comentario, guardar);
+        const confirmada = document.createElement("p");
+        confirmada.textContent = vista.notas[e.id] ? `Calificacion confirmada: ${vista.notas[e.id].porcentaje} %. Fecha: ${horarioPeru.format(new Date(vista.notas[e.id].calificada_en))}` : "";
+        fila.append(nombre, fecha, contenido, formulario, confirmada); return fila;
       }));
     } });
     abrirRevision = tarea => {

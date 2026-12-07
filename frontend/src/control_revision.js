@@ -4,12 +4,17 @@ export function crearControlRevision({ api, mostrar, alPerderAcceso = () => {} }
   let seleccion = null, ocupada = false, iniciada = false, bloqueada = false;
   let entregas = [], siguiente = null, version = 0;
   let ultima = { estado: "inactiva", mensaje: "" };
+  let borradores = new Map();
+  let notas = new Map();
   function publicar(estado, mensaje) {
     ultima = { estado, mensaje };
-    mostrar({ activa: seleccion !== null, titulo: seleccion?.titulo || "", ocupada, estado, mensaje, siguiente, entregas: entregas.map(e => ({ ...e })) });
+    mostrar({ activa: seleccion !== null, titulo: seleccion?.titulo || "", ocupada, estado, mensaje, siguiente, entregas: entregas.map(e => ({ ...e })),
+      borradores: Object.fromEntries([...borradores].map(([id, valor]) => [id, { ...valor }])),
+      notas: Object.fromEntries([...notas].map(([id, valor]) => [id, { ...valor }])) });
   }
   function limpiar() {
     version++; seleccion = null; entregas = []; siguiente = null; ocupada = iniciada = bloqueada = false;
+    borradores.clear(); notas.clear();
     publicar("inactiva", "");
   }
   async function cargar(reiniciar = false) {
@@ -44,6 +49,37 @@ export function crearControlRevision({ api, mostrar, alPerderAcceso = () => {} }
   }
   return {
     limpiar, cargar,
+    editar(id, porcentaje, retroalimentacion) {
+      if (!seleccion || ocupada || bloqueada || !entregas.some(e => e.id === id) || typeof porcentaje !== "string" || porcentaje.length > 20 ||
+          typeof retroalimentacion !== "string" || retroalimentacion.length > 4000) return false;
+      borradores.set(id, { porcentaje, retroalimentacion });
+      return true;
+    },
+    async calificar(id) {
+      const borrador = borradores.get(id);
+      if (!seleccion || ocupada || bloqueada || !entregas.some(e => e.id === id) || !borrador) return false;
+      const porcentaje = Number(borrador.porcentaje);
+      if (!borrador.porcentaje.trim() || !Number.isFinite(porcentaje) || porcentaje < 0 || porcentaje > 100 || Number(porcentaje.toFixed(2)) !== porcentaje) {
+        publicar("error", "Indica un porcentaje entre 0 y 100 con hasta dos decimales."); return false;
+      }
+      const actual = version;
+      ocupada = true; notas.delete(id); publicar("cargando", "Guardando la calificacion de la entrega.");
+      try {
+        const datos = await api.calificarEntrega(seleccion.cursoId, seleccion.tareaId, id, porcentaje, borrador.retroalimentacion);
+        if (actual !== version) return false;
+        const n = datos?.calificacion;
+        if (!n || n.entrega_id !== id || n.porcentaje !== porcentaje || n.retroalimentacion !== borrador.retroalimentacion.trim() || !fecha(n.calificada_en)) throw new Error();
+        notas.set(id, { porcentaje: n.porcentaje, retroalimentacion: n.retroalimentacion, calificada_en: n.calificada_en });
+        publicar("lista", "Calificacion y retroalimentacion guardadas y confirmadas.");
+        return true;
+      } catch (error) {
+        if (actual !== version) return false;
+        if ([401, 403].includes(error?.estado)) { limpiar(); try { alPerderAcceso(error.estado); } catch {} return false; }
+        publicar("error", error?.estado === 409 ? "La tarea todavia admite entregas. Puedes calificarla cuando venza el plazo."
+          : "No se pudo confirmar la calificacion. La seleccion se conserva; no se ha repetido el envio.");
+        return false;
+      } finally { if (actual === version) { ocupada = false; publicar(ultima.estado, ultima.mensaje); } }
+    },
     abrir(cursoId, tarea, roles) {
       if (!uuid(cursoId) || !uuid(tarea?.id) || typeof tarea.titulo !== "string" || !tarea.titulo.trim() || tarea.titulo.length > 200 ||
           !Array.isArray(roles) || !roles.some(r => ["docentes", "administradores", "responsables_institucion"].includes(r))) { limpiar(); return Promise.resolve(false); }
