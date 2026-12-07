@@ -70,6 +70,7 @@
         <button id="tab-clases" type="button" role="tab" aria-selected="true" aria-controls="panel-clases">Clases</button>
         <button id="tab-tareas" type="button" role="tab" aria-selected="false" aria-controls="panel-tareas" tabindex="-1">Tareas</button>
         <button id="tab-materiales" type="button" role="tab" aria-selected="false" aria-controls="panel-materiales" tabindex="-1">Materiales</button>
+        <button id="tab-evaluaciones" type="button" role="tab" aria-selected="false" aria-controls="panel-evaluaciones" tabindex="-1">Evaluaciones</button>
       </div>
       <div id="panel-clases" role="tabpanel" aria-labelledby="tab-clases" tabindex="0">
       <p class="estado" id="estado-clases" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -124,6 +125,12 @@
             <button class="volver-cursos consultar-entrega" id="consultar-calificacion" type="button">Consultar calificaci�n</button>
           </section>
         </section>
+      </div>
+      <div id="panel-evaluaciones" role="tabpanel" aria-labelledby="tab-evaluaciones" tabindex="0" hidden>
+        <p id="estado-evaluaciones" class="estado" role="status" aria-live="polite"></p>
+        <ul id="lista-evaluaciones" class="lista-clases" aria-label="Evaluaciones del curso"></ul>
+        <button id="mas-evaluaciones" class="boton secundario" type="button" hidden>Mostrar mas evaluaciones</button>
+        <button id="reintentar-evaluaciones" class="boton secundario" type="button" hidden>Volver a intentar</button>
       </div>
       <div id="panel-materiales" role="tabpanel" aria-labelledby="tab-materiales" tabindex="0" hidden>
         <p class="estado" id="estado-materiales" role="status" aria-live="polite" aria-atomic="true"></p>

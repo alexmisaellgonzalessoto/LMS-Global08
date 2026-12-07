@@ -8,6 +8,7 @@ import { crearControlEntrega } from "./control_entrega.js";
 import { crearControlCalificacion } from "./control_calificacion.js";
 import { crearControlMateriales } from "./control_materiales.js";
 import { crearControlAdjuntos } from "./control_adjuntos.js";
+import { crearControlEvaluaciones } from "./control_evaluaciones.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
@@ -17,7 +18,7 @@ let perfilActivo = null;
 let abrirEntrega = () => {};
 let entregaVisible = null;
 let descargarMaterial = () => {};
-const seccionesCurso = ["clases", "tareas", "materiales"];
+const seccionesCurso = ["clases", "tareas", "materiales", "evaluaciones"];
 const horarioPeru = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "short" });
 
 const ingresar = document.getElementById("ingresar");
@@ -189,6 +190,41 @@ function mostrarTareas(vista) {
   document.getElementById("reintentar-tareas").hidden = vista.estado !== "error";
 }
 
+function mostrarEvaluaciones(vista) {
+  const lista = document.getElementById("lista-evaluaciones");
+  lista.replaceChildren(...vista.evaluaciones.map(evaluacion => {
+    const fila = document.createElement("li");
+    fila.className = "tarjeta-clase";
+    const titulo = document.createElement("h2");
+    titulo.textContent = evaluacion.titulo;
+    const publicacion = document.createElement("p");
+    publicacion.className = "publicacion-tarea";
+    publicacion.textContent = evaluacion.publicada ? "Publicada" : "Borrador";
+    const descripcion = document.createElement("p");
+    descripcion.className = "descripcion-curso";
+    descripcion.textContent = evaluacion.descripcion || "Sin descripcion.";
+    fila.append(titulo, publicacion, descripcion);
+    for (const [campo, etiqueta] of [["abre_en", "Apertura: "], ["cierra_en", "Cierre: "]]) {
+      const parrafo = document.createElement("p");
+      parrafo.className = "horario-clase";
+      const fecha = document.createElement("time");
+      fecha.dateTime = evaluacion[campo];
+      fecha.textContent = horarioPeru.format(new Date(evaluacion[campo]));
+      parrafo.append(etiqueta, fecha);
+      fila.append(parrafo);
+    }
+    return fila;
+  }));
+  lista.setAttribute("aria-busy", String(vista.estado === "cargando"));
+  const mensaje = document.getElementById("estado-evaluaciones");
+  mensaje.textContent = vista.mensaje;
+  mensaje.classList.toggle("estado--error", ["error", "no_disponible"].includes(vista.estado));
+  const mas = document.getElementById("mas-evaluaciones");
+  mas.hidden = vista.siguiente === null || vista.estado === "error";
+  mas.disabled = vista.estado === "cargando";
+  document.getElementById("reintentar-evaluaciones").hidden = vista.estado !== "error";
+}
+
 function mostrarEntrega(vista) {
   const seleccionada = vista.tarea !== null;
   document.getElementById("detalle-entrega").hidden = !seleccionada;
@@ -287,7 +323,7 @@ async function prepararAcceso() {
     function perderAcceso(codigo) {
       try { sesion.cerrarSesion(); } catch {}
       clases.limpiar();
-      tareas.limpiar();
+      tareas.limpiar(); evaluaciones.limpiar();
       materiales.limpiar();
       entrega.limpiar();
       cursos.limpiar();
@@ -297,6 +333,7 @@ async function prepararAcceso() {
     }
     const clases = crearControlClases({ api, mostrar: mostrarClases, alPerderAcceso: perderAcceso });
     const tareas = crearControlTareas({ api, mostrar: mostrarTareas, alPerderAcceso: perderAcceso });
+    const evaluaciones = crearControlEvaluaciones({ api, mostrar: mostrarEvaluaciones, alPerderAcceso: perderAcceso });
     const materiales = crearControlMateriales({
       api, mostrar: mostrarMateriales, alPerderAcceso: perderAcceso,
       descargar: destino => {
@@ -373,7 +410,7 @@ async function prepararAcceso() {
     abrirCurso = curso => {
       materiales.limpiar();
       entrega.limpiar();
-      tareas.limpiar();
+      tareas.limpiar(); evaluaciones.limpiar();
       pestanaCurso = "clases";
       void clases.abrir(curso);
     };
@@ -387,7 +424,7 @@ async function prepararAcceso() {
       mostrar: vista => {
         if (vista.estado !== "autenticada") {
           clases.limpiar();
-          tareas.limpiar();
+          tareas.limpiar(); evaluaciones.limpiar();
           materiales.limpiar();
           entrega.limpiar();
           cursos.limpiar();
@@ -403,7 +440,7 @@ async function prepararAcceso() {
     document.getElementById("salir-aula").addEventListener("click", () => { control.salir(); });
     document.getElementById("mas-cursos").addEventListener("click", () => { void cursos.cargar(); });
     document.getElementById("reintentar-cursos").addEventListener("click", () => { void cursos.cargar(); });
-    document.getElementById("volver-cursos").addEventListener("click", () => { entrega.limpiar(); materiales.limpiar(); clases.limpiar(); tareas.limpiar(); });
+    document.getElementById("volver-cursos").addEventListener("click", () => { entrega.limpiar(); materiales.limpiar(); clases.limpiar(); tareas.limpiar(); evaluaciones.limpiar(); });
     document.getElementById("mas-clases").addEventListener("click", () => { void clases.cargar(); });
     document.getElementById("reintentar-clases").addEventListener("click", () => { void clases.cargar(); });
     function seleccionarPestana(nombre) {
@@ -411,6 +448,7 @@ async function prepararAcceso() {
       pestanaCurso = nombre;
       actualizarPestanas();
       if (nombre === "tareas") void tareas.abrir(cursoSeleccionado.id);
+      if (nombre === "evaluaciones") void evaluaciones.abrir(cursoSeleccionado.id);
       if (nombre === "materiales") void materiales.abrir(cursoSeleccionado.id, perfilActivo.institucion_id);
     }
     for (const nombre of seccionesCurso) {
@@ -427,6 +465,8 @@ async function prepararAcceso() {
       });
     }
     document.getElementById("mas-tareas").addEventListener("click", () => { void tareas.cargar(); });
+    document.getElementById("mas-evaluaciones").addEventListener("click", () => { void evaluaciones.cargar(); });
+    document.getElementById("reintentar-evaluaciones").addEventListener("click", () => { void evaluaciones.cargar(); });
     document.getElementById("reintentar-tareas").addEventListener("click", () => { void tareas.cargar(); });
     document.getElementById("mas-materiales").addEventListener("click", () => { void materiales.cargar(); });
     document.getElementById("reintentar-materiales").addEventListener("click", () => { void materiales.cargar(); });
