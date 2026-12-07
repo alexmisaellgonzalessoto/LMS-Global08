@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <title>Acceso al aula | LMS Global08</title>
+  <link rel="stylesheet" href="/estilos.css">
+  <script type="module" src="/src/aplicacion.js"></script>
+</head>
+<body>
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+  <main class="acceso" id="contenido">
+    <section class="presentacion" aria-labelledby="titulo">
+      <a class="marca" href="/" aria-label="LMS Global08, inicio"><span class="simbolo" aria-hidden="true">G<span>08</span></span><span>LMS Global08</span></a>
+      <div class="introduccion">
+        <p class="etiqueta">TU CAMPUS VIRTUAL</p>
+        <h1 id="titulo">Tu aprendizaje.<br>Un solo lugar.</h1>
+        <p class="resumen">Conecta con tus clases, organiza tus entregas y sigue avanzando en cada curso.</p>
+        <ul class="beneficios">
+          <li><span aria-hidden="true">01</span>Cursos y materiales a tu alcance</li>
+          <li><span aria-hidden="true">02</span>Tareas y evaluaciones organizadas</li>
+          <li><span aria-hidden="true">03</span>Un espacio para tu instituci�n</li>
+        </ul>
+      </div>
+      <p class="pie-presentacion">APRENDE � CONECTA � AVANZA</p>
+    </section>
+    <section class="zona-acceso" aria-labelledby="titulo-acceso">
+      <div class="tarjeta">
+        <p class="etiqueta etiqueta-oscura">BIENVENIDO A TU AULA</p>
+        <h2 id="titulo-acceso">Contin�a donde<br>lo dejaste.</h2>
+        <p class="descripcion" id="descripcion-acceso">Ingresa con tu cuenta institucional para acceder a tu espacio de aprendizaje.</p>
+        <div id="entrada">
+          <button class="boton principal" id="ingresar" type="button" disabled>Ingresar al aula <span aria-hidden="true">?</span></button>
+          <p class="ayuda">�A�n no tienes una cuenta? Solicita tu acceso al responsable de tu instituci�n.</p>
+        </div>
+        <div id="sesion-activa" hidden>
+          <div class="perfil"><span class="punto" aria-hidden="true"></span><span id="nombre-usuario"></span></div>
+          <button class="boton secundario" id="salir" type="button">Cerrar sesi�n</button>
+        </div>
+        <p class="estado" id="estado" role="status" aria-live="polite" aria-atomic="true">Preparando el acceso.</p>
+        <noscript><p>Activa JavaScript en tu navegador para ingresar al aula.</p></noscript>
+      </div>
+      <footer class="pie-acceso">LMS Global08 <span>Tu espacio para seguir aprendiendo.</span></footer>
+    </section>
+  </main>
+</body>
+</html>
