@@ -65,12 +65,26 @@
       <button class="volver-cursos" id="volver-cursos" type="button">Volver a Mis cursos</button>
       <p class="etiqueta etiqueta-oscura" id="codigo-curso"></p>
       <h1 id="titulo-curso" tabindex="-1"></h1>
-      <p class="descripcion-aula">Clases del curso � Horarios de Per� (UTC-5).</p>
+      <p class="descripcion-aula">Horarios y fechas l�mite en horario de Per� (UTC-5).</p>
+      <div class="pestanas-curso" role="tablist" aria-label="Contenido del curso">
+        <button id="tab-clases" type="button" role="tab" aria-selected="true" aria-controls="panel-clases">Clases</button>
+        <button id="tab-tareas" type="button" role="tab" aria-selected="false" aria-controls="panel-tareas" tabindex="-1">Tareas</button>
+      </div>
+      <div id="panel-clases" role="tabpanel" aria-labelledby="tab-clases" tabindex="0">
       <p class="estado" id="estado-clases" role="status" aria-live="polite" aria-atomic="true"></p>
       <ul class="lista-clases" id="lista-clases" aria-label="Clases del curso"></ul>
       <div class="acciones-cursos">
         <button class="boton secundario" id="mas-clases" type="button" hidden>Mostrar m�s clases</button>
         <button class="boton secundario" id="reintentar-clases" type="button" hidden>Volver a intentar</button>
+      </div>
+      </div>
+      <div id="panel-tareas" role="tabpanel" aria-labelledby="tab-tareas" tabindex="0" hidden>
+        <p class="estado" id="estado-tareas" role="status" aria-live="polite" aria-atomic="true"></p>
+        <ul class="lista-clases" id="lista-tareas" aria-label="Tareas del curso"></ul>
+        <div class="acciones-cursos">
+          <button class="boton secundario" id="mas-tareas" type="button" hidden>Mostrar m�s tareas</button>
+          <button class="boton secundario" id="reintentar-tareas" type="button" hidden>Volver a intentar</button>
+        </div>
       </div>
     </section>
   </main>

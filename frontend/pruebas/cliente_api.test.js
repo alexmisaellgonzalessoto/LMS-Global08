@@ -31,6 +31,16 @@ test("Consulta cursos y clases usando las rutas y cursores del backend", async (
   assert.equal(rutas[1], `https://api.ejemplo.com/desarrollo/api/academico/cursos/${id}/clases?despues=${id}`);
 });
 
+test("Consulta las tareas del curso y valida los identificadores antes de enviar el token", async () => {
+  const rutas = [];
+  const cliente = crearClienteApi({ ...configuracion, solicitar: async url => { rutas.push(url); return json({ tareas: [], siguiente: null }); } });
+  assert.deepEqual(await cliente.listarTareas(id, id), { tareas: [], siguiente: null });
+  assert.equal(rutas[0], `https://api.ejemplo.com/desarrollo/api/tareas/cursos/${id}?despues=${id}`);
+  await assert.rejects(cliente.listarTareas("../otro"), error => error.estado === 400);
+  await assert.rejects(cliente.listarTareas(id, "../otro"), error => error.estado === 400);
+  assert.equal(rutas.length, 1);
+});
+
 test("Rechaza direcciones inseguras, credenciales y parametros en la configuracion", () => {
   for (const urlBase of [undefined, "no-es-url", "http://api.ejemplo.com", "https://usuario:clave@api.ejemplo.com", "https://api.ejemplo.com?token=privado", "https://api.ejemplo.com#dato"]) {
     assert.throws(() => crearClienteApi({ ...configuracion, urlBase }));

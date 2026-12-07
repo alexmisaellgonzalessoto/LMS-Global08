@@ -70,6 +70,10 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
   return {
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
     listarCursos: (despues = null) => consultar("/api/academico/cursos", despues),
+    listarTareas(cursoId, despues = null) {
+      if (typeof cursoId !== "string" || !uuid.test(cursoId)) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/tareas/cursos/${cursoId}`, despues);
+    },
     listarClases(cursoId, despues = null) {
       if (typeof cursoId !== "string" || !uuid.test(cursoId)) return Promise.reject(new ErrorApi(400));
       return consultar(`/api/academico/cursos/${cursoId}/clases`, despues);
