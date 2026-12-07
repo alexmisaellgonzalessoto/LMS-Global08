@@ -102,6 +102,17 @@
             <button class="boton principal" id="guardar-entrega" type="submit" disabled>Enviar entrega</button>
           </form>
           <button class="volver-cursos consultar-entrega" id="consultar-entrega" type="button">Consultar entrega registrada</button>
+          <section id="adjuntos-entrega" aria-labelledby="titulo-adjuntos" hidden>
+            <h3 id="titulo-adjuntos">Archivos de tu entrega</h3>
+            <p id="estado-adjuntos" class="estado" role="status" aria-live="polite"></p>
+            <ul id="lista-adjuntos" class="lista-clases"></ul>
+            <label for="archivo-entrega">Selecciona un archivo para adjuntar</label>
+            <input id="archivo-entrega" type="file">
+            <button id="subir-adjunto" class="boton secundario" type="button">Adjuntar archivo</button>
+            <button id="comprobar-adjunto" class="boton secundario" type="button" hidden>Comprobar carga pendiente</button>
+            <button id="consultar-adjuntos" class="volver-cursos" type="button">Consultar adjuntos</button>
+            <button id="mas-adjuntos" class="volver-cursos" type="button" hidden>Mostrar mas adjuntos</button>
+          </section>
           <section class="calificacion-entrega" id="calificacion-entrega" aria-labelledby="titulo-calificacion" hidden>
             <h3 id="titulo-calificacion">Calificaci�n y retroalimentaci�n</h3>
             <p class="estado" id="estado-calificacion" role="status" aria-live="polite" aria-atomic="true"></p>

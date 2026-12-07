@@ -7,6 +7,7 @@ import { crearControlTareas } from "./control_tareas.js";
 import { crearControlEntrega } from "./control_entrega.js";
 import { crearControlCalificacion } from "./control_calificacion.js";
 import { crearControlMateriales } from "./control_materiales.js";
+import { crearControlAdjuntos } from "./control_adjuntos.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
@@ -310,14 +311,44 @@ async function prepararAcceso() {
     });
     descargarMaterial = archivoId => { void materiales.descargar(archivoId); };
     const calificacion = crearControlCalificacion({ api, mostrar: mostrarCalificacion, alPerderAcceso: perderAcceso });
+    const adjuntos = crearControlAdjuntos({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
+      document.getElementById("adjuntos-entrega").hidden = !vista.activa;
+      document.getElementById("estado-adjuntos").textContent = vista.mensaje;
+      document.getElementById("archivo-entrega").disabled = vista.ocupada || !vista.editable;
+      document.getElementById("subir-adjunto").disabled = vista.ocupada || !vista.editable;
+      document.getElementById("comprobar-adjunto").hidden = !vista.pendiente;
+      document.getElementById("comprobar-adjunto").disabled = vista.ocupada;
+      document.getElementById("consultar-adjuntos").disabled = vista.ocupada;
+      document.getElementById("mas-adjuntos").hidden = vista.siguiente === null;
+      document.getElementById("mas-adjuntos").disabled = vista.ocupada;
+      if (!vista.activa) document.getElementById("archivo-entrega").value = "";
+      const lista = document.getElementById("lista-adjuntos");
+      lista.replaceChildren();
+      for (const archivo of vista.archivos) {
+        const fila = document.createElement("li");
+        fila.textContent = `${archivo.nombre_original} - ${archivo.tamano_bytes} bytes - ${archivo.estado}`;
+        if (archivo.estado === "pendiente") {
+          const boton = document.createElement("button");
+          boton.type = "button";
+          boton.textContent = "Comprobar archivo";
+          boton.disabled = vista.ocupada;
+          boton.addEventListener("click", () => { void adjuntos.comprobar(archivo.id); });
+          fila.append(boton);
+        }
+        lista.append(fila);
+      }
+    } });
     const entrega = crearControlEntrega({
       api, alPerderAcceso: perderAcceso,
       mostrar: vista => {
         mostrarEntrega(vista);
         if (vista.tarea && vista.entrega && cursoSeleccionado) {
           void calificacion.abrir(cursoSeleccionado.id, vista.tarea.id, vista.entrega.id);
+          void adjuntos.abrir({ cursoId: cursoSeleccionado.id, tareaId: vista.tarea.id, entregaId: vista.entrega.id,
+            institucionId: perfilActivo?.institucion_id, limite: vista.tarea.fecha_limite });
         } else {
           calificacion.limpiar();
+          adjuntos.limpiar();
         }
       }
     });
@@ -391,6 +422,14 @@ async function prepararAcceso() {
     });
     document.getElementById("consultar-entrega").addEventListener("click", () => { void entrega.consultar(); });
     document.getElementById("consultar-calificacion").addEventListener("click", () => { void calificacion.consultar(); });
+    document.getElementById("subir-adjunto").addEventListener("click", () => {
+      const archivo = document.getElementById("archivo-entrega").files[0];
+      if (archivo) void adjuntos.subir(archivo);
+      else document.getElementById("estado-adjuntos").textContent = "Selecciona primero el archivo que quieres adjuntar.";
+    });
+    document.getElementById("comprobar-adjunto").addEventListener("click", () => { void adjuntos.comprobar(); });
+    document.getElementById("consultar-adjuntos").addEventListener("click", () => { void adjuntos.consultar(); });
+    document.getElementById("mas-adjuntos").addEventListener("click", () => { void adjuntos.consultar(true); });
     mostrar({ estado: "lista", mensaje: "Usa tu cuenta institucional para continuar." });
     if (esRetorno) await control.completar(direccionInicial);
   } catch {

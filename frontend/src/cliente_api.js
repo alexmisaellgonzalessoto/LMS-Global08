@@ -69,6 +69,23 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
   }
 
   return {
+    adjuntos(cursoId, tareaId, { archivoId = null, accion = "listar", metadatos, despues = null } = {}) {
+      if (![cursoId, tareaId].every(valor => typeof valor === "string" && uuid.test(valor)) ||
+          (archivoId !== null && (typeof archivoId !== "string" || !uuid.test(archivoId)))) return Promise.reject(new ErrorApi(400));
+      const ruta = `/api/archivos/cursos/${cursoId}/tareas/${tareaId}/mi-entrega`;
+      if (accion === "listar") return consultar(ruta, despues);
+      if (accion === "registrar") {
+        if (!metadatos || typeof metadatos.nombre_original !== "string" || !metadatos.nombre_original.trim() ||
+            metadatos.nombre_original.length > 255 || /[\u0000-\u001f\u007f/\\]/.test(metadatos.nombre_original) ||
+            typeof metadatos.tipo_contenido !== "string" || metadatos.tipo_contenido.length > 255 ||
+            !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/.test(metadatos.tipo_contenido) ||
+            !Number.isSafeInteger(metadatos.tamano_bytes) || metadatos.tamano_bytes < 1) return Promise.reject(new ErrorApi(400));
+        const { nombre_original, tipo_contenido, tamano_bytes } = metadatos;
+        return consultar(ruta, null, { metodo: "POST", contenido: { nombre_original, tipo_contenido, tamano_bytes } });
+      }
+      if (!archivoId || !["carga", "confirmacion"].includes(accion)) return Promise.reject(new ErrorApi(400));
+      return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
+    },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
     listarCursos: (despues = null) => consultar("/api/academico/cursos", despues),
     listarTareas(cursoId, despues = null) {
