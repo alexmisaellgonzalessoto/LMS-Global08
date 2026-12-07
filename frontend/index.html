@@ -128,6 +128,15 @@
       </div>
       <div id="panel-evaluaciones" role="tabpanel" aria-labelledby="tab-evaluaciones" tabindex="0" hidden>
         <p id="estado-evaluaciones" class="estado" role="status" aria-live="polite"></p>
+        <section id="intento-evaluacion" aria-labelledby="titulo-intento" tabindex="-1" hidden>
+          <h3 id="titulo-intento"></h3>
+          <p id="estado-intento" class="estado" role="status" aria-live="polite"></p>
+          <p id="fecha-intento" class="horario-clase"></p>
+          <button id="retomar-intento" class="boton secundario" type="button">Retomar intento registrado</button>
+          <ul id="preguntas-intento" class="lista-clases" aria-label="Preguntas de tu intento"></ul>
+          <button id="mas-preguntas" class="boton secundario" type="button" hidden>Mostrar mas preguntas</button>
+          <button id="reintentar-preguntas" class="boton secundario" type="button" hidden>Consultar preguntas nuevamente</button>
+        </section>
         <section id="resultado-evaluacion" aria-labelledby="titulo-resultado" tabindex="-1" hidden>
           <h3 id="titulo-resultado"></h3>
           <p id="estado-resultado" class="estado" role="status" aria-live="polite"></p>
