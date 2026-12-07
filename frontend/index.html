@@ -109,6 +109,22 @@
       </div>
       </div>
       <div id="panel-tareas" role="tabpanel" aria-labelledby="tab-tareas" tabindex="0" hidden>
+        <button id="nueva-tarea" class="boton secundario" type="button" hidden>Crear tarea</button>
+        <button id="actualizar-lista-tareas" class="volver-cursos" type="button">Actualizar tareas</button>
+        <section id="gestion-tarea" aria-labelledby="titulo-gestion-tarea" hidden>
+          <button id="cerrar-gestion-tarea" class="volver-cursos" type="button">Cerrar formulario de tarea</button>
+          <h3 id="titulo-gestion-tarea" tabindex="-1">Crear y publicar tarea</h3>
+          <p id="estado-gestion-tarea" class="estado" role="status" aria-live="polite"></p>
+          <form id="formulario-tarea">
+            <label>Titulo <input id="titulo-tarea-nueva" maxlength="200" required></label>
+            <label>Descripcion <textarea id="descripcion-tarea-nueva" maxlength="10000" rows="5"></textarea></label>
+            <label>Fecha limite en horario de Peru (UTC-5) <input id="limite-tarea-nueva" type="datetime-local" required></label>
+            <button id="guardar-borrador-tarea" class="boton secundario" type="submit">Guardar borrador</button>
+          </form>
+          <p id="resumen-borrador-tarea" class="descripcion-curso"></p>
+          <label><input id="confirmar-publicacion-tarea" type="checkbox" disabled> Confirmo que quiero publicar esta tarea para los estudiantes.</label>
+          <button id="publicar-tarea" class="boton principal" type="button" disabled>Publicar tarea</button>
+        </section>
         <section id="revision-entregas" aria-labelledby="titulo-revision" tabindex="-1" hidden>
           <button id="cerrar-revision" class="volver-cursos" type="button">Cerrar revision</button>
           <h3 id="titulo-revision"></h3>

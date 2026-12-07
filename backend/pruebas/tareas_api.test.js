@@ -118,7 +118,8 @@ test("La consulta de tareas respeta instituciones, inscripciones y borradores", 
       assert.equal((await crear(curso, contenido)).status, 400);
     }
     assert.equal((await crear("invalido")).status, 400);
-    assert.equal((await crear(curso, { ...contenidoTarea, descripcion: "x".repeat(5000) })).status, 413);
+    assert.equal((await crear(curso, { ...contenidoTarea, descripcion: "x".repeat(10001) })).status, 400);
+    assert.equal((await crear(curso, { ...contenidoTarea, descripcion: "x".repeat(70000) })).status, 413);
     const url = `${base}/api/tareas/cursos/${curso}`;
     assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "text/plain" }, body: "Tarea" })).status, 415);
     assert.equal((await fetch(url, { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: "{invalido" })).status, 400);

@@ -88,6 +88,16 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    crearTarea(cursoId, titulo, descripcion, fechaLimite) {
+      if (typeof cursoId !== "string" || !uuid.test(cursoId) || typeof titulo !== "string" || !titulo.trim() || titulo.trim().length > 200 ||
+          typeof descripcion !== "string" || descripcion.length > 10000 || typeof fechaLimite !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(fechaLimite) || !Number.isFinite(Date.parse(fechaLimite))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/tareas/cursos/${cursoId}`, null, { metodo: "POST", contenido: { titulo, descripcion, fecha_limite: fechaLimite } });
+    },
+    publicarTarea(cursoId, tareaId) {
+      if (![cursoId, tareaId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/tareas/cursos/${cursoId}/${tareaId}/publicacion`, null, { metodo: "PUT", contenido: { publicada: true } });
+    },
     listarResultados(cursoId, evaluacionId, despues = null) {
       if (![cursoId, evaluacionId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
       return consultar(`/api/evaluaciones/cursos/${cursoId}/${evaluacionId}/resultados`, despues);

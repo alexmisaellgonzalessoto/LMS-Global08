@@ -65,7 +65,7 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
       return true;
     }
     if (solicitud.method === "POST") {
-      const contenido = await leerJson(solicitud);
+      const contenido = await leerJson(solicitud, { limite: 65536 });
       const tarea = await servicio.crear(solicitud.tokenAcceso, solicitud.usuario.id, curso[1], contenido);
       respuesta.writeHead(tarea ? 201 : 404);
       respuesta.end(JSON.stringify(tarea ? { tarea } : { mensaje: "Curso no encontrado." }));
