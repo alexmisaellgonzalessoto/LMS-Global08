@@ -41,6 +41,31 @@ test("Consulta las tareas del curso y valida los identificadores antes de enviar
   assert.equal(rutas.length, 1);
 });
 
+test("Consulta y envia la entrega propia con GET y PUT sin incluir identidades en el cuerpo", async () => {
+  const peticiones = [];
+  const cliente = crearClienteApi({ ...configuracion, solicitar: async (url, opciones) => { peticiones.push({ url, opciones }); return json({ entrega: { id } }); } });
+  await cliente.consultarEntrega(id, id);
+  await cliente.guardarEntrega(id, id, "�".repeat(20000));
+  assert.equal(peticiones[0].url, `https://api.ejemplo.com/desarrollo/api/tareas/cursos/${id}/${id}/mi-entrega`);
+  assert.equal(peticiones[0].opciones.method, "GET");
+  assert.equal(peticiones[1].opciones.method, "PUT");
+  assert.equal(peticiones[1].opciones.headers["Content-Type"], "application/json");
+  assert.deepEqual(JSON.parse(peticiones[1].opciones.body), { contenido: "�".repeat(20000) });
+  assert.equal(peticiones[1].opciones.headers.Authorization, "Bearer acceso-prueba");
+});
+
+test("No envia entregas invalidas ni reintenta automaticamente un fallo de red", async () => {
+  let envios = 0;
+  const cliente = crearClienteApi({ ...configuracion, solicitar: async () => { envios++; throw new Error("credencial-privada"); } });
+  for (const contenido of ["", "   ", "a".repeat(20001), null]) {
+    await assert.rejects(cliente.guardarEntrega(id, id, contenido), error => error.estado === 400);
+  }
+  await assert.rejects(cliente.consultarEntrega(id, "invalido"), error => error.estado === 400);
+  assert.equal(envios, 0);
+  await assert.rejects(cliente.guardarEntrega(id, id, "Respuesta"), error => error.estado === 0 && !error.message.includes("credencial-privada"));
+  assert.equal(envios, 1);
+});
+
 test("Rechaza direcciones inseguras, credenciales y parametros en la configuracion", () => {
   for (const urlBase of [undefined, "no-es-url", "http://api.ejemplo.com", "https://usuario:clave@api.ejemplo.com", "https://api.ejemplo.com?token=privado", "https://api.ejemplo.com#dato"]) {
     assert.throws(() => crearClienteApi({ ...configuracion, urlBase }));

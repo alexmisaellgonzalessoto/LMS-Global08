@@ -51,7 +51,7 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
         respuesta.end(JSON.stringify(datos ? { entrega: datos } : { mensaje: "Entrega no encontrada." }));
         return true;
       }
-      const contenido = await leerJson(solicitud);
+      const contenido = await leerJson(solicitud, { limite: 131072 });
       const datos = await servicio.entregar(solicitud.tokenAcceso, solicitud.usuario.id, entrega[1], entrega[2], contenido);
       respuesta.writeHead(datos ? 200 : 404);
       respuesta.end(JSON.stringify(datos ? { entrega: datos } : { mensaje: "Tarea o curso no encontrado." }));
@@ -82,7 +82,7 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio de tareas no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
       : estado === 409 ? (edicion ? "Solo se editan tareas en borrador con fecha limite futura." : calificacion ? "Solo se puede calificar despues del cierre de la tarea." : entrega ? "El plazo de entrega ya vencio." : "No se puede publicar una tarea cuya fecha limite ya vencio.")
-      : estado === 413 ? "El contenido supera el limite de 4096 bytes."
+      : estado === 413 ? "El contenido supera el limite permitido."
       : estado === 415 ? "Se requiere contenido JSON." : "No se pudo autorizar el acceso a las tareas." }));
   }
   return true;

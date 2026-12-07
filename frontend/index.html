@@ -79,12 +79,29 @@
       </div>
       </div>
       <div id="panel-tareas" role="tabpanel" aria-labelledby="tab-tareas" tabindex="0" hidden>
+        <div id="listado-tareas">
         <p class="estado" id="estado-tareas" role="status" aria-live="polite" aria-atomic="true"></p>
         <ul class="lista-clases" id="lista-tareas" aria-label="Tareas del curso"></ul>
         <div class="acciones-cursos">
           <button class="boton secundario" id="mas-tareas" type="button" hidden>Mostrar m�s tareas</button>
           <button class="boton secundario" id="reintentar-tareas" type="button" hidden>Volver a intentar</button>
         </div>
+        </div>
+        <section class="detalle-entrega" id="detalle-entrega" aria-labelledby="titulo-entrega" hidden>
+          <button class="volver-cursos" id="volver-tareas" type="button">Volver a tareas</button>
+          <h2 id="titulo-entrega" tabindex="-1"></h2>
+          <p class="horario-clase" id="limite-entrega"></p>
+          <p class="estado" id="estado-entrega" role="status" aria-live="polite" aria-atomic="true"></p>
+          <p class="horario-clase" id="fecha-entrega"></p>
+          <form id="formulario-entrega">
+            <label for="respuesta-entrega">Tu respuesta</label>
+            <textarea id="respuesta-entrega" rows="9" maxlength="20000" required aria-describedby="ayuda-entrega cantidad-entrega"></textarea>
+            <p class="ayuda-entrega" id="ayuda-entrega">Puedes actualizar tu respuesta hasta la fecha l�mite. M�ximo 20 000 caracteres.</p>
+            <p class="ayuda-entrega" id="cantidad-entrega">0 / 20 000 caracteres</p>
+            <button class="boton principal" id="guardar-entrega" type="submit" disabled>Enviar entrega</button>
+          </form>
+          <button class="volver-cursos consultar-entrega" id="consultar-entrega" type="button">Consultar entrega registrada</button>
+        </section>
       </div>
     </section>
   </main>

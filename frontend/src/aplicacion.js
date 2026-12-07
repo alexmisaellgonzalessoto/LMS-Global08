@@ -4,11 +4,15 @@ import { crearControlAcceso } from "./control_acceso.js";
 import { crearControlCursos } from "./control_cursos.js";
 import { crearControlClases } from "./control_clases.js";
 import { crearControlTareas } from "./control_tareas.js";
+import { crearControlEntrega } from "./control_entrega.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
 let cursoSeleccionado = null;
 let pestanaCurso = "clases";
+let perfilActivo = null;
+let abrirEntrega = () => {};
+let entregaVisible = null;
 const horarioPeru = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "short" });
 
 const ingresar = document.getElementById("ingresar");
@@ -20,6 +24,7 @@ if (esRetorno) window.history.replaceState(null, "", "/");
 
 function mostrar(vista) {
   const autenticada = vista.estado === "autenticada";
+  perfilActivo = autenticada ? vista.perfil : null;
   document.getElementById("contenido").hidden = autenticada;
   document.getElementById("aula").hidden = !autenticada;
   document.querySelector(".saltar").href = autenticada ? "#contenido-aula" : "#contenido";
@@ -157,6 +162,16 @@ function mostrarTareas(vista) {
     descripcion.className = "descripcion-curso";
     descripcion.textContent = tarea.descripcion || "Sin descripci�n.";
     elemento.append(publicacion, titulo, limite, descripcion);
+    if (tarea.publicada && Array.isArray(perfilActivo?.roles) && perfilActivo.roles.includes("estudiantes")) {
+      const abrir = document.createElement("button");
+      abrir.type = "button";
+      abrir.className = "boton secundario abrir-curso";
+      abrir.textContent = "Mi entrega";
+      abrir.dataset.tareaId = tarea.id;
+      abrir.setAttribute("aria-label", `Mi entrega de ${tarea.titulo}`);
+      abrir.addEventListener("click", () => { abrirEntrega(tarea); });
+      elemento.append(abrir);
+    }
     return elemento;
   }));
   lista.setAttribute("aria-busy", String(vista.estado === "cargando"));
@@ -167,6 +182,34 @@ function mostrarTareas(vista) {
   mas.hidden = vista.siguiente === null || vista.estado === "error";
   mas.disabled = vista.estado === "cargando";
   document.getElementById("reintentar-tareas").hidden = vista.estado !== "error";
+}
+
+function mostrarEntrega(vista) {
+  const seleccionada = vista.tarea !== null;
+  document.getElementById("detalle-entrega").hidden = !seleccionada;
+  document.getElementById("listado-tareas").hidden = seleccionada;
+  document.getElementById("titulo-entrega").textContent = vista.tarea?.titulo || "";
+  document.getElementById("limite-entrega").textContent = seleccionada ? `Fecha l�mite: ${horarioPeru.format(new Date(vista.tarea.fecha_limite))}` : "";
+  const mensaje = document.getElementById("estado-entrega");
+  mensaje.textContent = vista.mensaje;
+  mensaje.classList.toggle("estado--error", vista.estado === "error");
+  document.getElementById("fecha-entrega").textContent = vista.entrega ? `�ltima entrega registrada: ${horarioPeru.format(new Date(vista.entrega.entregada_en))}` : "";
+  const respuesta = document.getElementById("respuesta-entrega");
+  if (respuesta.value !== vista.contenido) respuesta.value = vista.contenido;
+  respuesta.readOnly = !vista.editable;
+  const guardar = document.getElementById("guardar-entrega");
+  guardar.disabled = !vista.puedeEnviar;
+  guardar.textContent = vista.entrega ? "Actualizar entrega" : "Enviar entrega";
+  document.getElementById("consultar-entrega").disabled = ["cargando", "enviando"].includes(vista.estado);
+  document.getElementById("cantidad-entrega").textContent = `${vista.contenido.length} / 20 000 caracteres`;
+  document.getElementById("ayuda-entrega").textContent = vista.vencida
+    ? "El plazo termin�. Puedes consultar la respuesta registrada."
+    : "Puedes actualizar tu respuesta hasta la fecha l�mite. M�ximo 20 000 caracteres.";
+  if (seleccionada && entregaVisible !== vista.tarea.id) document.getElementById("titulo-entrega").focus();
+  if (!seleccionada && entregaVisible && !document.getElementById("panel-tareas").hidden) {
+    document.querySelector(`[data-tarea-id="${entregaVisible}"]`)?.focus();
+  }
+  entregaVisible = vista.tarea?.id ?? null;
 }
 
 async function prepararAcceso() {
@@ -184,6 +227,7 @@ async function prepararAcceso() {
       try { sesion.cerrarSesion(); } catch {}
       clases.limpiar();
       tareas.limpiar();
+      entrega.limpiar();
       cursos.limpiar();
       mostrar({ estado: "error", mensaje: codigo === 401
         ? "Tu sesi�n venci�. Ingresa nuevamente para continuar."
@@ -191,11 +235,18 @@ async function prepararAcceso() {
     }
     const clases = crearControlClases({ api, mostrar: mostrarClases, alPerderAcceso: perderAcceso });
     const tareas = crearControlTareas({ api, mostrar: mostrarTareas, alPerderAcceso: perderAcceso });
+    const entrega = crearControlEntrega({ api, mostrar: mostrarEntrega, alPerderAcceso: perderAcceso });
     const cursos = crearControlCursos({ api, mostrar: mostrarCursos, alPerderAcceso: perderAcceso });
     abrirCurso = curso => {
+      entrega.limpiar();
       tareas.limpiar();
       pestanaCurso = "clases";
       void clases.abrir(curso);
+    };
+    abrirEntrega = tarea => {
+      if (cursoSeleccionado && Array.isArray(perfilActivo?.roles) && perfilActivo.roles.includes("estudiantes")) {
+        void entrega.abrir(cursoSeleccionado.id, tarea, perfilActivo.id);
+      }
     };
     const control = crearControlAcceso({
       sesion, api,
@@ -203,6 +254,7 @@ async function prepararAcceso() {
         if (vista.estado !== "autenticada") {
           clases.limpiar();
           tareas.limpiar();
+          entrega.limpiar();
           cursos.limpiar();
         }
         mostrar(vista);
@@ -216,7 +268,7 @@ async function prepararAcceso() {
     document.getElementById("salir-aula").addEventListener("click", () => { control.salir(); });
     document.getElementById("mas-cursos").addEventListener("click", () => { void cursos.cargar(); });
     document.getElementById("reintentar-cursos").addEventListener("click", () => { void cursos.cargar(); });
-    document.getElementById("volver-cursos").addEventListener("click", () => { clases.limpiar(); tareas.limpiar(); });
+    document.getElementById("volver-cursos").addEventListener("click", () => { entrega.limpiar(); clases.limpiar(); tareas.limpiar(); });
     document.getElementById("mas-clases").addEventListener("click", () => { void clases.cargar(); });
     document.getElementById("reintentar-clases").addEventListener("click", () => { void clases.cargar(); });
     function seleccionarPestana(nombre) {
@@ -238,6 +290,14 @@ async function prepararAcceso() {
     }
     document.getElementById("mas-tareas").addEventListener("click", () => { void tareas.cargar(); });
     document.getElementById("reintentar-tareas").addEventListener("click", () => { void tareas.cargar(); });
+    document.getElementById("volver-tareas").addEventListener("click", () => { entrega.limpiar(); });
+    document.getElementById("respuesta-entrega").addEventListener("input", evento => { entrega.editar(evento.target.value); });
+    document.getElementById("formulario-entrega").addEventListener("submit", evento => {
+      evento.preventDefault();
+      entrega.editar(document.getElementById("respuesta-entrega").value);
+      void entrega.guardar();
+    });
+    document.getElementById("consultar-entrega").addEventListener("click", () => { void entrega.consultar(); });
     mostrar({ estado: "lista", mensaje: "Usa tu cuenta institucional para continuar." });
     if (esRetorno) await control.completar(direccionInicial);
   } catch {

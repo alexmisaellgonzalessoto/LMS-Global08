@@ -1,4 +1,7 @@
-function leerJson(solicitud) {
+function leerJson(solicitud, { limite = 4096 } = {}) {
+  if (!Number.isInteger(limite) || limite < 1 || limite > 131072) {
+    return Promise.reject(new Error("El limite de lectura JSON no es valido."));
+  }
   if (!/^application\/json(?:\s*;|$)/i.test(solicitud.headers["content-type"] || "")) {
     solicitud.resume();
     return Promise.reject(Object.assign(new Error("Se requiere contenido JSON."), { estado: 415 }));
@@ -8,7 +11,7 @@ function leerJson(solicitud) {
     let tamano = 0;
     solicitud.on("data", fragmento => {
       tamano += fragmento.length;
-      if (tamano > 4096) {
+      if (tamano > limite) {
         fragmentos.length = 0;
         reject(Object.assign(new Error("El contenido supera el limite permitido."), { estado: 413 }));
       } else {
@@ -16,7 +19,7 @@ function leerJson(solicitud) {
       }
     });
     solicitud.once("end", () => {
-      if (tamano > 4096) return;
+      if (tamano > limite) return;
       try {
         resolve(JSON.parse(Buffer.concat(fragmentos).toString("utf8")));
       } catch {

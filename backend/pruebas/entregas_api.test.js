@@ -154,12 +154,22 @@ test("Las entregas usan la identidad autenticada y respetan permisos y plazo", a
     }
     assert.equal((await entregar({ contenido: "Respuesta" }, "invalido")).status, 400);
     assert.equal((await entregar({ contenido: "Respuesta" }, curso, "invalido")).status, 400);
-    assert.equal((await entregar({ contenido: "x".repeat(5000) })).status, 413);
+    assert.equal((await entregar({ contenido: "x".repeat(20001) })).status, 400);
     const url = `${base}/api/tareas/cursos/${curso}/${tarea}/mi-entrega`;
     assert.equal((await fetch(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: '{"contenido":"Respuesta"}' })).status, 401);
     const metodo = await fetch(url, { method: "DELETE", headers });
     assert.equal(metodo.status, 405);
     assert.equal(metodo.headers.get("allow"), "GET, PUT");
+  });
+
+  await t.test("Admite respuestas de 20000 caracteres y rechaza solicitudes que exceden el limite de lectura", async () => {
+    const contenido = "�".repeat(20000);
+    const guardada = await entregar({ contenido });
+    assert.equal(guardada.status, 200);
+    assert.equal((await guardada.json()).entrega.contenido, contenido);
+    assert.equal((await (await consultar()).json()).entrega.contenido, contenido);
+    assert.equal((await entregar({ contenido: "x".repeat(131072) })).status, 413);
+    assert.equal((await entregar({ contenido: "Respuesta corregida" })).status, 200);
   });
 
   await t.test("El plazo vencido bloquea cambios y conserva las respuestas anteriores", async () => {

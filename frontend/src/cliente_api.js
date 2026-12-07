@@ -30,7 +30,7 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
   const prefijo = base.pathname.replace(/\/+$/, "");
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  async function consultar(ruta, despues = null) {
+  async function consultar(ruta, despues = null, { metodo = "GET", contenido } = {}) {
     if (despues !== null && (typeof despues !== "string" || !uuid.test(despues))) throw new ErrorApi(400);
     const destino = new URL(base);
     destino.pathname = `${prefijo}${ruta}`;
@@ -45,8 +45,9 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
     let respuesta;
     try {
       respuesta = await solicitar(destino.href, {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        method: metodo,
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json", ...(contenido === undefined ? {} : { "Content-Type": "application/json" }) },
+        ...(contenido === undefined ? {} : { body: JSON.stringify(contenido) }),
         credentials: "omit",
         cache: "no-store",
         redirect: "error",
@@ -73,6 +74,15 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
     listarTareas(cursoId, despues = null) {
       if (typeof cursoId !== "string" || !uuid.test(cursoId)) return Promise.reject(new ErrorApi(400));
       return consultar(`/api/tareas/cursos/${cursoId}`, despues);
+    },
+    consultarEntrega(cursoId, tareaId) {
+      if (![cursoId, tareaId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/tareas/cursos/${cursoId}/${tareaId}/mi-entrega`);
+    },
+    guardarEntrega(cursoId, tareaId, contenido) {
+      if (![cursoId, tareaId].every(valor => typeof valor === "string" && uuid.test(valor)) ||
+          typeof contenido !== "string" || !contenido.trim() || contenido.length > 20000) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/tareas/cursos/${cursoId}/${tareaId}/mi-entrega`, null, { metodo: "PUT", contenido: { contenido } });
     },
     listarClases(cursoId, despues = null) {
       if (typeof cursoId !== "string" || !uuid.test(cursoId)) return Promise.reject(new ErrorApi(400));
