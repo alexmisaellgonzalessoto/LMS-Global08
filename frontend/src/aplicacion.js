@@ -440,11 +440,24 @@ async function prepararAcceso() {
           boton.textContent = vista.detalle.activo ? "Desactivar cuenta" : "Activar cuenta";
           boton.disabled = vista.ocupada || vista.incierto || !!vista.cambio;
           boton.addEventListener("click", () => { usuariosAdmin.prepararCambio(); }); detalle.append(boton);
+          const formulario = document.createElement("form"), grupo = document.createElement("fieldset"), leyenda = document.createElement("legend");
+          leyenda.textContent = "Roles academicos de la cuenta"; grupo.append(leyenda);
+          grupo.disabled = vista.ocupada || vista.incierto || !!vista.cambio;
+          const opciones = ["docentes", "estudiantes"].map(rol => {
+            const etiqueta = document.createElement("label"), entrada = document.createElement("input");
+            entrada.type = "checkbox"; entrada.value = rol; entrada.checked = vista.detalle.roles.includes(rol);
+            etiqueta.append(entrada, document.createTextNode(etiquetas[rol])); grupo.append(etiqueta); return entrada;
+          });
+          const guardar = document.createElement("button"); guardar.type = "submit"; guardar.className = "boton secundario"; guardar.textContent = "Revisar cambio de roles";
+          grupo.append(guardar); formulario.append(grupo);
+          formulario.addEventListener("submit", evento => { evento.preventDefault(); usuariosAdmin.prepararRoles(opciones.filter(o => o.checked).map(o => o.value)); });
+          const aclaracion = document.createElement("p"); aclaracion.textContent = "Puedes asignar ambos roles o retirarlos. Las inscripciones y los roles de cada curso se gestionan por separado.";
+          detalle.append(aclaracion, formulario);
         }
         if (vista.cambio) {
-          const aviso = document.createElement("p"); aviso.textContent = (vista.cambio.activo ? "Activar" : "Desactivar") + " la cuenta de " + vista.cambio.nombre + " (" + vista.detalle.correo + ").";
+          const aviso = document.createElement("p"); aviso.textContent = vista.cambio.tipo === "roles" ? "Asignar a " + vista.cambio.nombre + " (" + vista.detalle.correo + ") estos roles: " + (vista.cambio.roles.map(r => etiquetas[r]).join(", ") || "Sin roles academicos") + "." : (vista.cambio.activo ? "Activar" : "Desactivar") + " la cuenta de " + vista.cambio.nombre + " (" + vista.detalle.correo + ").";
           detalle.append(aviso);
-          for (const [texto, accion] of [["Confirmar cambio", () => { void usuariosAdmin.cambiarEstado(true); }], ["Cancelar", () => usuariosAdmin.cancelarCambio()]]) {
+          for (const [texto, accion] of [["Confirmar cambio", () => { void (vista.cambio.tipo === "roles" ? usuariosAdmin.cambiarRoles(true) : usuariosAdmin.cambiarEstado(true)); }], ["Cancelar", () => usuariosAdmin.cancelarCambio()]]) {
             const boton = document.createElement("button"); boton.type = "button"; boton.className = "boton secundario"; boton.textContent = texto;
             boton.disabled = vista.ocupada; boton.addEventListener("click", accion); detalle.append(boton);
           }

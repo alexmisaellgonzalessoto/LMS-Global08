@@ -6,7 +6,7 @@ export function crearConsultaUsuarios({ api, mostrar, alPerderAcceso = () => {} 
   let estado = "inactiva", mensaje = "";
   function publicar(nuevoEstado = estado, nuevoMensaje = mensaje) {
     estado = nuevoEstado; mensaje = nuevoMensaje;
-    mostrar({ cambio: cambio ? { ...cambio } : null, incierto, activa, usuarios: usuarios.map(u => ({ ...u })), siguiente, ocupada, estado, mensaje,
+    mostrar({ cambio: cambio ? { ...cambio, ...(cambio.roles ? { roles: [...cambio.roles] } : {}) } : null, incierto, activa, usuarios: usuarios.map(u => ({ ...u })), siguiente, ocupada, estado, mensaje,
       detalle: detalle ? { ...detalle, roles: [...detalle.roles] } : null });
   }
   function limpiar() {
@@ -51,15 +51,44 @@ export function crearConsultaUsuarios({ api, mostrar, alPerderAcceso = () => {} 
     },
     prepararCambio() {
       if (!activa || ocupada || !detalle || incierto || detalle.roles.some(r => rolesValidos.slice(0, 2).includes(r))) return false;
-      cambio = { id: detalle.id, nombre: detalle.nombre, activo: !detalle.activo };
+      cambio = { tipo: "estado", id: detalle.id, nombre: detalle.nombre, activo: !detalle.activo };
       publicar("confirmacion", (cambio.activo ? "Activar" : "Desactivar") + " la cuenta de " + cambio.nombre + ". Confirma para aplicar el cambio."); return true;
+    },
+    prepararRoles(roles) {
+      if (!activa || ocupada || !detalle || incierto || detalle.roles.some(r => rolesValidos.slice(0, 2).includes(r)) ||
+          !Array.isArray(roles) || roles.length > 2 || roles.some(r => !rolesValidos.slice(2).includes(r)) || new Set(roles).size !== roles.length) return false;
+      const nuevos = [...roles].sort();
+      if (JSON.stringify(nuevos) === JSON.stringify([...detalle.roles].sort())) return false;
+      cambio = { tipo: "roles", id: detalle.id, nombre: detalle.nombre, roles: nuevos };
+      publicar("confirmacion", "Revisa los roles elegidos antes de confirmar. Los roles de los cursos se gestionan por separado."); return true;
+    },
+    cambiarRoles(confirmada = false) {
+      if (confirmada !== true || cambio?.tipo !== "roles" || incierto) return Promise.resolve(false);
+      return ejecutar(async vigente => {
+        const solicitud = { ...cambio, roles: [...cambio.roles] }; incierto = true;
+        publicar("guardando", "Guardando los roles de la cuenta.");
+        try {
+          const datos = await api.cambiarRolesUsuario(solicitud.id, solicitud.roles); if (!vigente()) return;
+          const roles = datos?.usuario?.roles;
+          if (datos?.usuario?.id !== solicitud.id || !Array.isArray(roles) || JSON.stringify([...roles].sort()) !== JSON.stringify(solicitud.roles)) throw new Error();
+          detalle = { ...detalle, roles: [...solicitud.roles] }; incierto = false; cambio = null;
+          publicar("detalle", "Roles de la cuenta actualizados y confirmados.");
+        } catch (error) {
+          if (!vigente()) return;
+          cambio = null;
+          if (![401, 403].includes(error?.estado)) {
+            publicar("error", "No se pudo confirmar el cambio. Consulta de nuevo el detalle antes de volver a modificar esta cuenta."); return false;
+          }
+          throw error;
+        }
+      });
     },
     cancelarCambio() {
       if (ocupada) return false;
       cambio = null; publicar("detalle", "Cambio cancelado."); return true;
     },
     cambiarEstado(confirmada = false) {
-      if (confirmada !== true || !cambio || incierto) return Promise.resolve(false);
+      if (confirmada !== true || cambio?.tipo !== "estado" || incierto) return Promise.resolve(false);
       return ejecutar(async vigente => {
         const solicitud = { ...cambio }; incierto = true;
         publicar("guardando", "Guardando el estado de la cuenta.");
