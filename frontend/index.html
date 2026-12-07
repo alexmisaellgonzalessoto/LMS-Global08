@@ -63,6 +63,19 @@
       <p class="etiqueta etiqueta-oscura">TU ESPACIO DE APRENDIZAJE</p>
       <h1 id="titulo-cursos">Mis cursos</h1>
       <p class="descripcion-aula">Encuentra los cursos disponibles para tu cuenta institucional.</p>
+      <button id="nuevo-curso" class="boton secundario" type="button" hidden>Crear curso</button>
+      <button id="actualizar-cursos" class="volver-cursos" type="button">Actualizar cursos</button>
+      <section id="gestion-curso" aria-labelledby="titulo-gestion-curso" hidden>
+        <button id="cerrar-gestion-curso" class="volver-cursos" type="button">Cerrar formulario de curso</button>
+        <h2 id="titulo-gestion-curso" tabindex="-1">Crear curso</h2>
+        <p id="estado-gestion-curso" class="estado" role="status" aria-live="polite"></p>
+        <form id="formulario-curso">
+          <label>Codigo <input id="codigo-curso-nuevo" maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,63}" required></label>
+          <label>Nombre <input id="nombre-curso-nuevo" maxlength="200" required></label>
+          <label>Descripcion <textarea id="descripcion-curso-nuevo" maxlength="4000" rows="4"></textarea></label>
+          <button id="guardar-curso" class="boton principal" type="submit">Crear curso</button>
+        </form>
+      </section>
       <p class="estado" id="estado-cursos" role="status" aria-live="polite" aria-atomic="true"></p>
       <ul class="lista-cursos" id="lista-cursos" aria-label="Cursos disponibles"></ul>
       <div class="acciones-cursos">

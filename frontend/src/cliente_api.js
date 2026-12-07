@@ -88,6 +88,11 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    crearCurso(codigo, nombre, descripcion) {
+      if (typeof codigo !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(codigo.trim()) ||
+          typeof nombre !== "string" || !nombre.trim() || nombre.trim().length > 200 || typeof descripcion !== "string" || descripcion.length > 4000) return Promise.reject(new ErrorApi(400));
+      return consultar("/api/academico/cursos", null, { metodo: "POST", contenido: { codigo, nombre, descripcion } });
+    },
     editarTarea(cursoId, tareaId, titulo, descripcion, fechaLimite) {
       if (![cursoId, tareaId].every(valor => typeof valor === "string" && uuid.test(valor)) || typeof titulo !== "string" || !titulo.trim() || titulo.trim().length > 200 ||
           typeof descripcion !== "string" || descripcion.length > 10000 || typeof fechaLimite !== "string" ||

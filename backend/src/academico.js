@@ -48,7 +48,7 @@ async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
       return true;
     }
     if (solicitud.method === "POST") {
-      const contenido = await leerJson(solicitud);
+      const contenido = await leerJson(solicitud, { limite: 32768 });
       const curso = await servicio.crear(solicitud.tokenAcceso, solicitud.usuario.id, contenido);
       respuesta.writeHead(201);
       respuesta.end(JSON.stringify({ curso }));
@@ -65,7 +65,7 @@ async function atenderAcademico(solicitud, respuesta, ruta, servicio) {
     respuesta.end(JSON.stringify({ mensaje: estado === 503 ? "El servicio academico no esta disponible."
       : estado === 400 ? "Los datos de la solicitud no son validos."
       : estado === 409 ? (inscripcion ? "La inscripcion requiere un curso y usuario activos y un rol vigente." : "Ya existe un curso con ese codigo en la institucion.")
-      : estado === 413 ? "El contenido supera el limite de 4096 bytes."
+      : estado === 413 ? "El contenido supera el limite permitido."
       : estado === 415 ? "Se requiere contenido JSON."
       : "No se pudo autorizar el acceso a los cursos." }));
   }

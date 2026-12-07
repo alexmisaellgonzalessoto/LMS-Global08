@@ -63,7 +63,8 @@ test("La creacion de cursos exige permisos y asigna la institucion autenticada",
       assert.equal((await crear(contenido)).status, 400);
     }
     assert.equal((await fetch(`${base}/api/academico/cursos`, { method: "POST", headers, body: "{invalido" })).status, 400);
-    assert.equal((await crear({ codigo: "OTRO", nombre: "Curso", descripcion: "x".repeat(5000) })).status, 413);
+    assert.equal((await crear({ codigo: "OTRO", nombre: "Curso", descripcion: "x".repeat(4001) })).status, 400);
+    assert.equal((await crear({ codigo: "OTRO", nombre: "Curso", descripcion: "x".repeat(40000) })).status, 413);
     assert.equal((await fetch(`${base}/api/academico/cursos`, { method: "POST", headers: { Authorization: "Bearer prueba", "Content-Type": "text/plain" }, body: "Curso" })).status, 415);
   });
 
