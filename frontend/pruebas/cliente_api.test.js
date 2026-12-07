@@ -77,6 +77,19 @@ test("Consulta la calificacion propia con GET y valida los identificadores antes
   assert.equal(peticiones.length, 1);
 });
 
+test("Consulta los materiales y solicita una descarga sin enviar el token al almacenamiento", async () => {
+  const peticiones = [];
+  const cliente = crearClienteApi({ ...configuracion, solicitar: async (url, opciones) => { peticiones.push({ url, opciones }); return json({}); } });
+  await cliente.listarMateriales(id, id);
+  await cliente.descargarMaterial(id, id);
+  assert.equal(peticiones[0].url, `https://api.ejemplo.com/desarrollo/api/archivos/cursos/${id}?despues=${id}`);
+  assert.equal(peticiones[1].url, `https://api.ejemplo.com/desarrollo/api/archivos/cursos/${id}/${id}/descarga`);
+  assert.equal(peticiones[1].opciones.method, "GET");
+  assert.equal(peticiones[1].opciones.body, undefined);
+  await assert.rejects(cliente.descargarMaterial(id, "invalido"), error => error.estado === 400);
+  assert.equal(peticiones.length, 2);
+});
+
 test("Rechaza direcciones inseguras, credenciales y parametros en la configuracion", () => {
   for (const urlBase of [undefined, "no-es-url", "http://api.ejemplo.com", "https://usuario:clave@api.ejemplo.com", "https://api.ejemplo.com?token=privado", "https://api.ejemplo.com#dato"]) {
     assert.throws(() => crearClienteApi({ ...configuracion, urlBase }));

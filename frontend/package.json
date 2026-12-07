@@ -6,7 +6,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node herramientas/servidor_local.js",
-    "comprobar": "node --check src/cliente_api.js && node --check src/sesion_cognito.js && node --check src/control_acceso.js && node --check src/control_cursos.js && node --check src/control_clases.js && node --check src/control_tareas.js && node --check src/control_entrega.js && node --check src/control_calificacion.js && node --check src/aplicacion.js && node --check herramientas/servidor_local.js",
+    "comprobar": "node --check src/cliente_api.js && node --check src/sesion_cognito.js && node --check src/control_acceso.js && node --check src/control_cursos.js && node --check src/control_clases.js && node --check src/control_tareas.js && node --check src/control_entrega.js && node --check src/control_calificacion.js && node --check src/control_materiales.js && node --check src/aplicacion.js && node --check herramientas/servidor_local.js",
     "test": "node --test pruebas/*.test.js"
   }
 }
