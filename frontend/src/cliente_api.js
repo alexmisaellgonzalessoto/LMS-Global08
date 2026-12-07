@@ -79,6 +79,10 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       if (![cursoId, tareaId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
       return consultar(`/api/tareas/cursos/${cursoId}/${tareaId}/mi-entrega`);
     },
+    consultarCalificacion(cursoId, tareaId) {
+      if (![cursoId, tareaId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/tareas/cursos/${cursoId}/${tareaId}/mi-calificacion`);
+    },
     guardarEntrega(cursoId, tareaId, contenido) {
       if (![cursoId, tareaId].every(valor => typeof valor === "string" && uuid.test(valor)) ||
           typeof contenido !== "string" || !contenido.trim() || contenido.length > 20000) return Promise.reject(new ErrorApi(400));

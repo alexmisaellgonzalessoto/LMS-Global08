@@ -101,6 +101,16 @@
             <button class="boton principal" id="guardar-entrega" type="submit" disabled>Enviar entrega</button>
           </form>
           <button class="volver-cursos consultar-entrega" id="consultar-entrega" type="button">Consultar entrega registrada</button>
+          <section class="calificacion-entrega" id="calificacion-entrega" aria-labelledby="titulo-calificacion" hidden>
+            <h3 id="titulo-calificacion">Calificaci�n y retroalimentaci�n</h3>
+            <p class="estado" id="estado-calificacion" role="status" aria-live="polite" aria-atomic="true"></p>
+            <div id="resultado-calificacion" hidden>
+              <p class="porcentaje-calificacion" id="porcentaje-calificacion"></p>
+              <p class="horario-clase">Calificada el <time id="fecha-calificacion"></time></p>
+              <p class="descripcion-curso" id="retroalimentacion-calificacion"></p>
+            </div>
+            <button class="volver-cursos consultar-entrega" id="consultar-calificacion" type="button">Consultar calificaci�n</button>
+          </section>
         </section>
       </div>
     </section>

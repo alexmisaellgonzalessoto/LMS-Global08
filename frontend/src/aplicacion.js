@@ -5,6 +5,7 @@ import { crearControlCursos } from "./control_cursos.js";
 import { crearControlClases } from "./control_clases.js";
 import { crearControlTareas } from "./control_tareas.js";
 import { crearControlEntrega } from "./control_entrega.js";
+import { crearControlCalificacion } from "./control_calificacion.js";
 
 let abrirCurso = () => {};
 let cursoVisible = null;
@@ -212,6 +213,27 @@ function mostrarEntrega(vista) {
   entregaVisible = vista.tarea?.id ?? null;
 }
 
+function mostrarCalificacion(vista) {
+  document.getElementById("calificacion-entrega").hidden = !vista.activa;
+  const mensaje = document.getElementById("estado-calificacion");
+  mensaje.textContent = vista.mensaje;
+  mensaje.classList.toggle("estado--error", vista.estado === "error");
+  document.getElementById("resultado-calificacion").hidden = vista.calificacion === null;
+  document.getElementById("porcentaje-calificacion").textContent = vista.calificacion
+    ? `${new Intl.NumberFormat("es-PE", { maximumFractionDigits: 2 }).format(vista.calificacion.porcentaje)} %` : "";
+  const fecha = document.getElementById("fecha-calificacion");
+  if (vista.calificacion) {
+    fecha.dateTime = vista.calificacion.calificada_en;
+    fecha.textContent = horarioPeru.format(new Date(vista.calificacion.calificada_en));
+  } else {
+    fecha.removeAttribute("datetime");
+    fecha.textContent = "";
+  }
+  document.getElementById("retroalimentacion-calificacion").textContent = vista.calificacion
+    ? vista.calificacion.retroalimentacion || "Sin comentarios del docente." : "";
+  document.getElementById("consultar-calificacion").disabled = !vista.activa || vista.estado === "cargando";
+}
+
 async function prepararAcceso() {
   try {
     const respuesta = await fetch("/configuracion.json", { cache: "no-store", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(5000) });
@@ -235,7 +257,18 @@ async function prepararAcceso() {
     }
     const clases = crearControlClases({ api, mostrar: mostrarClases, alPerderAcceso: perderAcceso });
     const tareas = crearControlTareas({ api, mostrar: mostrarTareas, alPerderAcceso: perderAcceso });
-    const entrega = crearControlEntrega({ api, mostrar: mostrarEntrega, alPerderAcceso: perderAcceso });
+    const calificacion = crearControlCalificacion({ api, mostrar: mostrarCalificacion, alPerderAcceso: perderAcceso });
+    const entrega = crearControlEntrega({
+      api, alPerderAcceso: perderAcceso,
+      mostrar: vista => {
+        mostrarEntrega(vista);
+        if (vista.tarea && vista.entrega && cursoSeleccionado) {
+          void calificacion.abrir(cursoSeleccionado.id, vista.tarea.id, vista.entrega.id);
+        } else {
+          calificacion.limpiar();
+        }
+      }
+    });
     const cursos = crearControlCursos({ api, mostrar: mostrarCursos, alPerderAcceso: perderAcceso });
     abrirCurso = curso => {
       entrega.limpiar();
@@ -298,6 +331,7 @@ async function prepararAcceso() {
       void entrega.guardar();
     });
     document.getElementById("consultar-entrega").addEventListener("click", () => { void entrega.consultar(); });
+    document.getElementById("consultar-calificacion").addEventListener("click", () => { void calificacion.consultar(); });
     mostrar({ estado: "lista", mensaje: "Usa tu cuenta institucional para continuar." });
     if (esRetorno) await control.completar(direccionInicial);
   } catch {

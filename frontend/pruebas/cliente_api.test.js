@@ -66,6 +66,17 @@ test("No envia entregas invalidas ni reintenta automaticamente un fallo de red",
   assert.equal(envios, 1);
 });
 
+test("Consulta la calificacion propia con GET y valida los identificadores antes de solicitarla", async () => {
+  const peticiones = [];
+  const cliente = crearClienteApi({ ...configuracion, solicitar: async (url, opciones) => { peticiones.push({ url, opciones }); return json({ calificacion: { porcentaje: 90 } }); } });
+  await cliente.consultarCalificacion(id, id);
+  assert.equal(peticiones[0].url, `https://api.ejemplo.com/desarrollo/api/tareas/cursos/${id}/${id}/mi-calificacion`);
+  assert.equal(peticiones[0].opciones.method, "GET");
+  assert.equal(peticiones[0].opciones.body, undefined);
+  await assert.rejects(cliente.consultarCalificacion(id, "invalido"), error => error.estado === 400);
+  assert.equal(peticiones.length, 1);
+});
+
 test("Rechaza direcciones inseguras, credenciales y parametros en la configuracion", () => {
   for (const urlBase of [undefined, "no-es-url", "http://api.ejemplo.com", "https://usuario:clave@api.ejemplo.com", "https://api.ejemplo.com?token=privado", "https://api.ejemplo.com#dato"]) {
     assert.throws(() => crearClienteApi({ ...configuracion, urlBase }));
