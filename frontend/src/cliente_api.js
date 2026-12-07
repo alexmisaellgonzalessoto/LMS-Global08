@@ -154,6 +154,10 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       if (![cursoId, usuarioId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
       return consultar(`/api/academico/cursos/${cursoId}/participantes/${usuarioId}`, null, { metodo: "DELETE", sinContenido: true });
     },
+    cambiarEstadoUsuario(usuarioId, activo) {
+      if (typeof usuarioId !== "string" || !uuid.test(usuarioId) || typeof activo !== "boolean") return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/usuarios/${usuarioId}/estado`, null, { metodo: "PUT", contenido: { activo } });
+    },
     consultarUsuario(usuarioId) {
       if (typeof usuarioId !== "string" || !uuid.test(usuarioId)) return Promise.reject(new ErrorApi(400));
       return consultar(`/api/usuarios/${usuarioId}`);

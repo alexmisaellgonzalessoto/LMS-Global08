@@ -435,6 +435,20 @@ async function prepararAcceso() {
         for (const texto of [vista.detalle.correo, vista.detalle.activo ? "Cuenta activa" : "Cuenta inactiva", "Roles: " + (vista.detalle.roles.map(r => etiquetas[r]).join(", ") || "Sin roles asignados")]) {
           const campo = document.createElement("p"); campo.textContent = texto; detalle.append(campo);
         }
+        if (!vista.detalle.roles.some(r => ["administradores", "responsables_institucion"].includes(r))) {
+          const boton = document.createElement("button"); boton.type = "button"; boton.className = "boton secundario";
+          boton.textContent = vista.detalle.activo ? "Desactivar cuenta" : "Activar cuenta";
+          boton.disabled = vista.ocupada || vista.incierto || !!vista.cambio;
+          boton.addEventListener("click", () => { usuariosAdmin.prepararCambio(); }); detalle.append(boton);
+        }
+        if (vista.cambio) {
+          const aviso = document.createElement("p"); aviso.textContent = (vista.cambio.activo ? "Activar" : "Desactivar") + " la cuenta de " + vista.cambio.nombre + " (" + vista.detalle.correo + ").";
+          detalle.append(aviso);
+          for (const [texto, accion] of [["Confirmar cambio", () => { void usuariosAdmin.cambiarEstado(true); }], ["Cancelar", () => usuariosAdmin.cancelarCambio()]]) {
+            const boton = document.createElement("button"); boton.type = "button"; boton.className = "boton secundario"; boton.textContent = texto;
+            boton.disabled = vista.ocupada; boton.addEventListener("click", accion); detalle.append(boton);
+          }
+        }
       }
     } });
     document.getElementById("abrir-usuarios").addEventListener("click", () => {
