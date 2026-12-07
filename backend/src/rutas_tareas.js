@@ -18,7 +18,7 @@ async function atenderTareas(solicitud, respuesta, ruta, servicio) {
   }
   try {
     if (edicion) {
-      const contenido = await leerJson(solicitud);
+      const contenido = await leerJson(solicitud, { limite: 65536 });
       const datos = await servicio.editar(solicitud.tokenAcceso, solicitud.usuario.id, edicion[1], edicion[2], contenido);
       respuesta.writeHead(datos ? 200 : 404);
       respuesta.end(JSON.stringify(datos ? { tarea: datos } : { mensaje: "Tarea o curso no encontrado." }));

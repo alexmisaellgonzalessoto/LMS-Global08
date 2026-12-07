@@ -34,6 +34,7 @@ let abrirSesion = () => {};
 let abrirRevision = () => {};
 let abrirResultadosDocente = () => {};
 let abrirGestionTarea = () => {};
+let tareaEnEdicion = false;
 const seccionesCurso = ["clases", "tareas", "materiales", "evaluaciones"];
 const horarioPeru = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", dateStyle: "medium", timeStyle: "short" });
 
@@ -478,8 +479,10 @@ async function prepararAcceso() {
       mostrar: vista => {
         document.getElementById("gestion-tarea").hidden = !vista.activa;
         document.getElementById("estado-gestion-tarea").textContent = vista.mensaje;
-        document.getElementById("formulario-tarea").hidden = vista.tarea !== null;
-        document.getElementById("guardar-borrador-tarea").disabled = !vista.puedeCrear;
+        tareaEnEdicion = vista.tarea !== null;
+        document.getElementById("formulario-tarea").hidden = vista.tarea?.publicada === true;
+        document.getElementById("guardar-borrador-tarea").disabled = !(vista.puedeCrear || vista.puedeEditar);
+        document.getElementById("guardar-borrador-tarea").textContent = vista.tarea ? "Guardar cambios del borrador" : "Guardar borrador";
         for (const [campo, valor] of [["titulo-tarea-nueva", vista.borrador.titulo], ["descripcion-tarea-nueva", vista.borrador.descripcion], ["limite-tarea-nueva", vista.borrador.fecha]]) {
           const entrada = document.getElementById(campo); entrada.disabled = vista.ocupada || vista.incierta; if (entrada.value !== valor) entrada.value = valor;
         }
@@ -498,7 +501,10 @@ async function prepararAcceso() {
     const editarTarea = () => gestionTareas.editar({ titulo: document.getElementById("titulo-tarea-nueva").value,
       descripcion: document.getElementById("descripcion-tarea-nueva").value, fecha: document.getElementById("limite-tarea-nueva").value });
     for (const id of ["titulo-tarea-nueva", "descripcion-tarea-nueva", "limite-tarea-nueva"]) document.getElementById(id).addEventListener("input", editarTarea);
-    document.getElementById("formulario-tarea").addEventListener("submit", evento => { evento.preventDefault(); editarTarea(); void gestionTareas.crear(); });
+    document.getElementById("formulario-tarea").addEventListener("submit", evento => {
+      evento.preventDefault(); editarTarea();
+      if (tareaEnEdicion) void gestionTareas.guardarCambios(); else void gestionTareas.crear();
+    });
     document.getElementById("publicar-tarea").addEventListener("click", () => {
       if (document.getElementById("confirmar-publicacion-tarea").checked) void gestionTareas.publicar(true);
       else document.getElementById("estado-gestion-tarea").textContent = "Confirma primero que quieres publicar esta tarea para los estudiantes.";

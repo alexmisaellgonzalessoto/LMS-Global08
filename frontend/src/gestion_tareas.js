@@ -9,9 +9,14 @@ export function crearGestionTareas({ api, mostrar, alCambiar = () => {}, alPerde
   const uuid = v => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
   let cursoId = null, tarea = null, ocupada = false, incierta = false, version = 0;
   let borrador = { titulo: "", descripcion: "", fecha: "" };
+  const horaPeru = fecha => new Date(Date.parse(fecha) - 18000000).toISOString().slice(0, 16);
+  const hayCambios = () => !!tarea && (borrador.titulo.trim() !== tarea.titulo || borrador.descripcion.trim() !== tarea.descripcion || borrador.fecha !== horaPeru(tarea.fecha_limite));
+  function cargarBorrador() { borrador = { titulo: tarea.titulo, descripcion: tarea.descripcion, fecha: horaPeru(tarea.fecha_limite) }; }
   function publicar(mensaje) {
     mostrar({ activa: cursoId !== null, ocupada, incierta, mensaje, tarea: tarea ? { ...tarea } : null, borrador: { ...borrador },
-      puedeCrear: !!cursoId && !tarea && !ocupada && !incierta, puedePublicar: !!tarea && !tarea.publicada && !ocupada && !incierta });
+      puedeCrear: !!cursoId && !tarea && !ocupada && !incierta,
+      puedeEditar: !!tarea && !tarea.publicada && !ocupada && !incierta && hayCambios(),
+      puedePublicar: !!tarea && !tarea.publicada && !ocupada && !incierta && !hayCambios() });
   }
   function limpiar() {
     version++; cursoId = tarea = null; ocupada = incierta = false; borrador = { titulo: "", descripcion: "", fecha: "" }; publicar("");
@@ -40,13 +45,14 @@ export function crearGestionTareas({ api, mostrar, alCambiar = () => {}, alPerde
       if (existente && (!uuid(existente.id) || existente.publicada !== false || typeof existente.titulo !== "string" || !existente.titulo.trim() ||
           typeof existente.descripcion !== "string" || !Number.isFinite(Date.parse(existente.fecha_limite)))) return false;
       limpiar(); cursoId = id;
-      if (existente) tarea = { id: existente.id, titulo: existente.titulo, descripcion: existente.descripcion, fecha_limite: existente.fecha_limite, publicada: false };
+      if (existente) { tarea = { id: existente.id, titulo: existente.titulo, descripcion: existente.descripcion, fecha_limite: existente.fecha_limite, publicada: false }; cargarBorrador(); }
       publicar(tarea ? "Borrador registrado. Revisa su contenido antes de publicarlo." : "La tarea se guardara como borrador antes de publicarse."); return true;
     },
     editar(datos) {
-      if (!cursoId || tarea || ocupada || incierta || typeof datos?.titulo !== "string" || datos.titulo.length > 200 ||
+      if (!cursoId || tarea?.publicada || ocupada || incierta || typeof datos?.titulo !== "string" || datos.titulo.length > 200 ||
           typeof datos.descripcion !== "string" || datos.descripcion.length > 10000 || typeof datos.fecha !== "string") return false;
-      borrador = { titulo: datos.titulo, descripcion: datos.descripcion, fecha: datos.fecha }; return true;
+      borrador = { titulo: datos.titulo, descripcion: datos.descripcion, fecha: datos.fecha };
+      publicar(tarea && hayCambios() ? "Tienes cambios sin guardar. Guardalos antes de publicar la tarea." : "Borrador listo para guardar o publicar."); return true;
     },
     crear() {
       const limite = fechaPeruAIso(borrador.fecha);
@@ -57,12 +63,27 @@ export function crearGestionTareas({ api, mostrar, alCambiar = () => {}, alPerde
         const t = datos?.tarea;
         if (!t || !uuid(t.id) || t.curso_id !== cursoId || t.publicada !== false || t.titulo !== borrador.titulo.trim() || t.descripcion !== borrador.descripcion.trim() || Date.parse(t.fecha_limite) !== Date.parse(limite)) throw new Error();
         tarea = { id: t.id, titulo: t.titulo, descripcion: t.descripcion, fecha_limite: t.fecha_limite, publicada: false };
+        cargarBorrador();
         incierta = ocupada = false; publicar("Borrador guardado y confirmado. Puedes publicarlo cuando lo revises.");
         try { alCambiar(); } catch {}
       });
     },
+    guardarCambios() {
+      const limite = tarea && borrador.fecha === horaPeru(tarea.fecha_limite) ? tarea.fecha_limite : fechaPeruAIso(borrador.fecha);
+      if (!tarea || tarea.publicada || !hayCambios()) return Promise.resolve(false);
+      if (!borrador.titulo.trim() || !limite || Date.parse(limite) <= reloj()) { publicar("Indica un titulo y una fecha limite futura en horario de Peru."); return Promise.resolve(false); }
+      return ejecutar(async vigente => {
+        const datos = await api.editarTarea(cursoId, tarea.id, borrador.titulo, borrador.descripcion, limite);
+        if (!vigente()) return;
+        const t = datos?.tarea;
+        if (!t || t.id !== tarea.id || t.curso_id !== cursoId || t.publicada !== false || t.titulo !== borrador.titulo.trim() || t.descripcion !== borrador.descripcion.trim() || Date.parse(t.fecha_limite) !== Date.parse(limite)) throw new Error();
+        tarea = { id: t.id, titulo: t.titulo, descripcion: t.descripcion, fecha_limite: t.fecha_limite, publicada: false };
+        cargarBorrador(); incierta = ocupada = false; publicar("Cambios del borrador guardados y confirmados.");
+        try { alCambiar(); } catch {}
+      });
+    },
     publicar(confirmada = false) {
-      if (!tarea || tarea.publicada || confirmada !== true) return Promise.resolve(false);
+      if (!tarea || tarea.publicada || confirmada !== true || hayCambios()) return Promise.resolve(false);
       return ejecutar(async vigente => {
         const datos = await api.publicarTarea(cursoId, tarea.id);
         if (!vigente()) return;

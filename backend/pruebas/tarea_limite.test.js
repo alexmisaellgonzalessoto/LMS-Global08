@@ -22,3 +22,13 @@ test("Crear una tarea sigue rechazando cuerpos que superan 64 KiB", async () => 
   assert.equal(estado, 413);
   assert.equal(llamada, false);
 });
+test("Editar un borrador admite una descripcion de 10000 caracteres UTF-8", async () => {
+  const contenido = { titulo: "Tarea", descripcion: "ñ".repeat(10000), fecha_limite: "2030-01-01T15:00:00.000Z" };
+  const solicitud = Readable.from([Buffer.from(JSON.stringify(contenido))]);
+  Object.assign(solicitud, { method: "PUT", headers: { "content-type": "application/json" }, tokenAcceso: "prueba", usuario: { id: "actor" } });
+  let estado;
+  await atenderTareas(solicitud, { writeHead: e => { estado = e; }, end() {} }, "/api/tareas/cursos/curso/tarea", {
+    editar: async (_token, _actor, _curso, _tarea, datos) => { assert.deepEqual(datos, contenido); return datos; }
+  });
+  assert.equal(estado, 200);
+});
