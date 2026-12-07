@@ -640,10 +640,17 @@ async function prepararAcceso() {
     document.getElementById("actualizar-entregas").addEventListener("click", () => { void revision.cargar(true); });
     document.getElementById("cerrar-revision").addEventListener("click", () => { revision.limpiar(); });
     const evaluaciones = crearControlEvaluaciones({ api, mostrar: mostrarEvaluaciones, alPerderAcceso: perderAcceso });
-    const gestionPreguntas = crearGestionPreguntas({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
+    const gestionPreguntas = crearGestionPreguntas({ api, alPerderAcceso: perderAcceso,
+      alCambiar: () => { const cursoId = cursoSeleccionado?.id; if (cursoId) { evaluaciones.limpiar(); void evaluaciones.abrir(cursoId); } }, mostrar: vista => {
       document.getElementById("gestion-preguntas").hidden = !vista.activa;
       document.getElementById("titulo-gestion-preguntas").textContent = `Preguntas: ${vista.titulo}`;
       document.getElementById("estado-gestion-preguntas").textContent = vista.mensaje;
+      document.getElementById("publicar-evaluacion").disabled = !vista.puedePublicar;
+      document.getElementById("confirmar-publicacion-evaluacion").disabled = !vista.puedePublicar;
+      document.getElementById("confirmar-publicacion-evaluacion").checked = false;
+      document.getElementById("aviso-publicacion-evaluacion").textContent = vista.publicada ? "Evaluacion publicada."
+        : vista.publicacionIncierta ? "Publicacion pendiente de comprobar. Actualiza las evaluaciones y vuelve a abrir esta evaluacion."
+        : "Consulta todas las paginas de preguntas y guarda las preguntas pendientes antes de publicar.";
       document.getElementById("campos-pregunta").disabled = !vista.editable;
       document.getElementById("nueva-pregunta").hidden = vista.guardada === null;
       document.getElementById("nueva-pregunta").disabled = vista.ocupada;
@@ -656,7 +663,8 @@ async function prepararAcceso() {
       document.getElementById("cantidad-opciones").value = String(vista.borrador.opciones.length);
       for (let i = 0; i < 6; i++) {
         document.getElementById(`fila-opcion-${i}`).hidden = i >= vista.borrador.opciones.length;
-        document.getElementById(`texto-opcion-${i}`).value = vista.borrador.opciones[i] || "";
+        const texto = document.getElementById(`texto-opcion-${i}`);
+        if (texto.value !== (vista.borrador.opciones[i] || "")) texto.value = vista.borrador.opciones[i] || "";
         document.getElementById(`correcta-opcion-${i}`).checked = String(i) === vista.borrador.correcta;
       }
       const lista = document.getElementById("lista-preguntas-docente");
@@ -686,6 +694,10 @@ async function prepararAcceso() {
     });
     document.getElementById("formulario-pregunta").addEventListener("submit", evento => { evento.preventDefault(); editarPregunta(); void gestionPreguntas.guardar(); });
     document.getElementById("nueva-pregunta").addEventListener("click", () => { gestionPreguntas.nueva(); });
+    document.getElementById("publicar-evaluacion").addEventListener("click", () => {
+      if (document.getElementById("confirmar-publicacion-evaluacion").checked) void gestionPreguntas.publicarEvaluacion(true);
+      else document.getElementById("estado-gestion-preguntas").textContent = "Confirma primero que quieres publicar la evaluacion para los estudiantes.";
+    });
     document.getElementById("actualizar-preguntas-docente").addEventListener("click", () => { void gestionPreguntas.cargar(true); });
     document.getElementById("mas-preguntas-docente").addEventListener("click", () => { void gestionPreguntas.cargar(); });
     document.getElementById("cerrar-gestion-preguntas").addEventListener("click", () => { gestionPreguntas.limpiar(); });

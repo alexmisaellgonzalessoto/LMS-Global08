@@ -1,15 +1,20 @@
-export function crearGestionPreguntas({ api, mostrar, alPerderAcceso = () => {}, reloj = Date.now }) {
+export function crearGestionPreguntas({ api, mostrar, alCambiar = () => {}, alPerderAcceso = () => {}, reloj = Date.now }) {
   const uuid = v => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
   const vacio = () => ({ enunciado: "", orden: "1", puntaje: "1", opciones: ["", ""], correcta: "" });
   let seleccion = null, preguntas = [], siguiente = null, iniciada = false, ocupada = false, incierta = false, guardada = null, version = 0, borrador = vacio();
   let ultima = { estado: "inactiva", mensaje: "" };
+  let publicacionIncierta = false;
+  const sinGuardar = () => !guardada && (borrador.enunciado.trim() !== "" || borrador.opciones.some(o => o.trim() !== "") || borrador.correcta !== "");
+  const puedePublicar = () => !!seleccion && !seleccion.publicada && Date.parse(seleccion.abre_en) > reloj() && iniciada && siguiente === null && preguntas.length > 0 &&
+    !ocupada && !incierta && !publicacionIncierta && !sinGuardar();
   function publicar(estado, mensaje) {
     ultima = { estado, mensaje };
     mostrar({ activa: seleccion !== null, titulo: seleccion?.titulo || "", ocupada, incierta, estado, mensaje, siguiente,
       preguntas: preguntas.map(p => ({ ...p, opciones: p.opciones.map(o => ({ ...o })) })), borrador: { ...borrador, opciones: [...borrador.opciones] }, guardada,
-      editable: !!seleccion && !ocupada && !incierta && !guardada && !seleccion.publicada && Date.parse(seleccion.abre_en) > reloj() });
+      publicada: seleccion?.publicada === true, publicacionIncierta, puedePublicar: puedePublicar(),
+      editable: !!seleccion && !ocupada && !incierta && !publicacionIncierta && !guardada && !seleccion.publicada && Date.parse(seleccion.abre_en) > reloj() });
   }
-  function limpiar() { version++; seleccion = guardada = null; preguntas = []; siguiente = null; iniciada = ocupada = incierta = false; borrador = vacio(); publicar("inactiva", ""); }
+  function limpiar() { version++; seleccion = guardada = null; preguntas = []; siguiente = null; iniciada = ocupada = incierta = publicacionIncierta = false; borrador = vacio(); publicar("inactiva", ""); }
   function interpretar(p) {
     if (!p || !uuid(p.id) || typeof p.enunciado !== "string" || !p.enunciado.trim() || p.enunciado.length > 4000 || !Number.isInteger(p.orden) || p.orden < 1 || p.orden > 2147483647 ||
         typeof p.puntaje !== "number" || !Number.isFinite(p.puntaje) || p.puntaje <= 0 || p.puntaje > 99999.99 || Number(p.puntaje.toFixed(2)) !== p.puntaje ||
@@ -30,7 +35,9 @@ export function crearGestionPreguntas({ api, mostrar, alPerderAcceso = () => {},
       if (actual !== version) return false;
       if ([401, 403].includes(error?.estado)) { limpiar(); try { alPerderAcceso(error.estado); } catch {} return false; }
       if ([400, 404, 409, 413, 415].includes(error?.estado)) incierta = false;
-      publicar("error", error?.estado === 409 ? "La posicion puede estar ocupada o la evaluacion ya no admite cambios. Actualiza las preguntas."
+      publicar("error", error?.estado === 409 && publicacionIncierta ? "La evaluacion requiere preguntas completas y una apertura futura. Actualiza las evaluaciones y revisa su estado."
+        : error?.estado === 409 ? "La posicion puede estar ocupada o la evaluacion ya no admite cambios. Actualiza las preguntas."
+        : publicacionIncierta ? "No se pudo confirmar la publicacion. Actualiza las evaluaciones y vuelve a abrir sus preguntas para comprobar su estado."
         : incierta ? "No se pudo confirmar el guardado. Actualiza las preguntas antes de volver a agregarla."
         : "No se pudo completar la solicitud. Revisa los datos e intentalo nuevamente."); return false;
     } finally { if (actual === version) { ocupada = false; publicar(ultima.estado, ultima.mensaje); } }
@@ -40,7 +47,7 @@ export function crearGestionPreguntas({ api, mostrar, alPerderAcceso = () => {},
     return ejecutar(async vigente => {
       const datos = await api.listarPreguntasDocente(seleccion.cursoId, seleccion.id, reiniciar ? null : siguiente); if (!vigente()) return;
       if (!Array.isArray(datos?.preguntas) || datos.preguntas.length > 50 || (datos.siguiente !== null && !uuid(datos.siguiente))) throw new Error();
-      const previas = reiniciar ? [] : preguntas, pagina = datos.preguntas.map(interpretar), todas = [...previas, ...pagina];
+      const previas = reiniciar || siguiente === null ? [] : preguntas, pagina = datos.preguntas.map(interpretar), todas = [...previas, ...pagina];
       if (new Set(todas.map(p => p.id)).size !== todas.length || todas.some((p, i) => i > 0 && p.orden <= todas[i - 1].orden) ||
           (datos.siguiente !== null && (datos.siguiente !== pagina.at(-1)?.id || (!reiniciar && datos.siguiente === siguiente)))) throw new Error();
       preguntas = todas; siguiente = datos.siguiente; iniciada = true;
@@ -54,6 +61,19 @@ export function crearGestionPreguntas({ api, mostrar, alPerderAcceso = () => {},
   }
   return {
     limpiar, cargar,
+    publicarEvaluacion(confirmada = false) {
+      if (confirmada !== true || !puedePublicar()) return Promise.resolve(false);
+      return ejecutar(async vigente => {
+        publicacionIncierta = true;
+        const datos = await api.publicarEvaluacion(seleccion.cursoId, seleccion.id); if (!vigente()) return;
+        const e = datos?.evaluacion;
+        if (!e || e.id !== seleccion.id || e.titulo !== seleccion.titulo || e.publicada !== true || Date.parse(e.abre_en) !== Date.parse(seleccion.abre_en) ||
+            !Number.isFinite(Date.parse(e.cierra_en)) || Date.parse(e.cierra_en) <= Date.parse(e.abre_en)) throw new Error();
+        seleccion = { ...seleccion, publicada: true }; publicacionIncierta = false;
+        publicar("lista", "Evaluacion publicada y confirmada. Las preguntas ya no se pueden modificar.");
+        try { alCambiar(); } catch {}
+      });
+    },
     abrir(cursoId, evaluacion, roles) {
       if (!uuid(cursoId) || !uuid(evaluacion?.id) || typeof evaluacion.titulo !== "string" || !evaluacion.titulo.trim() || typeof evaluacion.publicada !== "boolean" ||
           !Number.isFinite(Date.parse(evaluacion.abre_en)) || !Array.isArray(roles) || !roles.some(r => ["docentes", "administradores", "responsables_institucion"].includes(r))) { limpiar(); return Promise.resolve(false); }
@@ -61,17 +81,18 @@ export function crearGestionPreguntas({ api, mostrar, alPerderAcceso = () => {},
       limpiar(); seleccion = { cursoId, id: evaluacion.id, titulo: evaluacion.titulo, abre_en: evaluacion.abre_en, publicada: evaluacion.publicada }; return cargar();
     },
     editar(datos) {
-      if (!seleccion || ocupada || incierta || guardada || seleccion.publicada || Date.parse(seleccion.abre_en) <= reloj() || typeof datos?.enunciado !== "string" || datos.enunciado.length > 4000 ||
+      if (!seleccion || ocupada || incierta || publicacionIncierta || guardada || seleccion.publicada || Date.parse(seleccion.abre_en) <= reloj() || typeof datos?.enunciado !== "string" || datos.enunciado.length > 4000 ||
           typeof datos.orden !== "string" || datos.orden.length > 10 || typeof datos.puntaje !== "string" || datos.puntaje.length > 12 || !Array.isArray(datos.opciones) || datos.opciones.length < 2 || datos.opciones.length > 6 ||
           datos.opciones.some(o => typeof o !== "string" || o.length > 2000) || typeof datos.correcta !== "string") return false;
-      borrador = { enunciado: datos.enunciado, orden: datos.orden, puntaje: datos.puntaje, opciones: [...datos.opciones], correcta: datos.correcta }; return true;
+      borrador = { enunciado: datos.enunciado, orden: datos.orden, puntaje: datos.puntaje, opciones: [...datos.opciones], correcta: datos.correcta };
+      publicar("lista", "Revisa los datos antes de guardar la pregunta."); return true;
     },
     nueva() {
-      if (!seleccion || ocupada || incierta) return false;
+      if (!seleccion || ocupada || incierta || publicacionIncierta) return false;
       guardada = null; borrador = vacio(); publicar("lista", "Completa una nueva pregunta y elige una posicion libre."); return true;
     },
     guardar() {
-      if (!seleccion || ocupada || incierta || guardada || seleccion.publicada || Date.parse(seleccion.abre_en) <= reloj()) return Promise.resolve(false);
+      if (!seleccion || ocupada || incierta || publicacionIncierta || guardada || seleccion.publicada || Date.parse(seleccion.abre_en) <= reloj()) return Promise.resolve(false);
       const orden = Number(borrador.orden), puntaje = Number(borrador.puntaje), correcta = Number(borrador.correcta);
       if (!borrador.enunciado.trim() || !Number.isInteger(orden) || orden < 1 || orden > 2147483647 || !Number.isFinite(puntaje) || puntaje <= 0 || puntaje > 99999.99 || Number(puntaje.toFixed(2)) !== puntaje ||
           borrador.correcta === "" || !Number.isInteger(correcta) || correcta < 0 || correcta >= borrador.opciones.length || borrador.opciones.some(o => !o.trim()) ||
@@ -83,7 +104,8 @@ export function crearGestionPreguntas({ api, mostrar, alPerderAcceso = () => {},
         const p = interpretar(datos?.pregunta);
         if (p.enunciado !== contenido.enunciado.trim() || p.orden !== orden || p.puntaje !== puntaje || p.opciones.length !== contenido.opciones.length ||
             p.opciones.some((o, i) => o.texto !== contenido.opciones[i].texto.trim() || o.correcta !== contenido.opciones[i].correcta)) throw new Error();
-        incierta = false; guardada = p.id; publicar("lista", "Pregunta guardada y confirmada. Actualiza el listado o prepara una nueva pregunta.");
+        incierta = false; guardada = p.id; iniciada = false; siguiente = null;
+        publicar("lista", "Pregunta guardada y confirmada. Actualiza el listado para revisarla antes de publicar o prepara una nueva pregunta.");
       });
     }
   };

@@ -92,6 +92,10 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    publicarEvaluacion(cursoId, evaluacionId) {
+      if (![cursoId, evaluacionId].every(v => typeof v === "string" && uuid.test(v))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/evaluaciones/cursos/${cursoId}/${evaluacionId}/publicacion`, null, { metodo: "PUT", contenido: { publicada: true } });
+    },
     listarPreguntasDocente(cursoId, evaluacionId, despues = null) {
       if (![cursoId, evaluacionId].every(v => typeof v === "string" && uuid.test(v))) return Promise.reject(new ErrorApi(400));
       return consultar(`/api/evaluaciones/cursos/${cursoId}/${evaluacionId}/preguntas`, despues);
