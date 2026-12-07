@@ -48,8 +48,19 @@
   <main class="aula" id="aula" hidden>
     <header class="cabecera-aula">
       <span class="marca"><span class="simbolo" aria-hidden="true">G<span>08</span></span><span>LMS Global08</span></span>
+      <button id="abrir-usuarios" class="salir-aula" type="button" hidden>Usuarios</button>
       <button id="abrir-notificaciones" class="salir-aula" type="button">Notificaciones</button><div class="cuenta-aula"><span id="nombre-aula"></span><button class="salir-aula" id="salir-aula" type="button">Cerrar sesión</button></div>
     </header>
+    <section id="usuarios-aula" class="contenido-aula" aria-labelledby="titulo-usuarios" hidden>
+      <button id="cerrar-usuarios" class="volver-cursos" type="button">Cerrar consulta de usuarios</button>
+      <h2 id="titulo-usuarios" tabindex="-1">Usuarios de mi institucion</h2>
+      <p id="cantidad-usuarios"></p>
+      <p id="estado-usuarios" class="estado" role="status" aria-live="polite"></p>
+      <section id="detalle-usuario" aria-label="Detalle del usuario" aria-live="polite" hidden></section>
+      <ul id="lista-usuarios" class="lista-clases" aria-label="Usuarios de la institucion"></ul>
+      <button id="mas-usuarios" class="boton secundario" type="button" hidden>Mostrar mas usuarios</button>
+      <button id="actualizar-usuarios" class="boton secundario" type="button">Actualizar usuarios</button>
+    </section>
     <section id="notificaciones-aula" class="contenido-aula" aria-labelledby="titulo-notificaciones" hidden>
       <button id="cerrar-notificaciones" class="volver-cursos" type="button">Cerrar notificaciones</button>
       <h2 id="titulo-notificaciones" tabindex="-1">Mis notificaciones</h2>

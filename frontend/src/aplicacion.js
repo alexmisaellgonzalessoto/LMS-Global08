@@ -1,3 +1,4 @@
+import { crearConsultaUsuarios } from "./consulta_usuarios.js";
 import { crearSesionCognito } from "./sesion_cognito.js";
 import { crearClienteApi } from "./cliente_api.js";
 import { crearControlAcceso } from "./control_acceso.js";
@@ -58,6 +59,7 @@ if (esRetorno) window.history.replaceState(null, "", "/");
 function mostrar(vista) {
   const autenticada = vista.estado === "autenticada";
   perfilActivo = autenticada ? vista.perfil : null;
+  document.getElementById("abrir-usuarios").hidden = !autenticada || !perfilActivo?.roles?.some(r => ["administradores", "responsables_institucion"].includes(r));
   document.getElementById("nuevo-curso").hidden = !autenticada || !perfilActivo?.roles?.some(r => ["administradores", "responsables_institucion"].includes(r));
   document.getElementById("contenido").hidden = autenticada;
   document.getElementById("aula").hidden = !autenticada;
@@ -412,6 +414,35 @@ async function prepararAcceso() {
       origen: window.location.origin, permitirLocal
     });
     const api = crearClienteApi({ urlBase: configuracion.api_base, obtenerToken: sesion.obtenerToken, permitirLocal });
+    const usuariosAdmin = crearConsultaUsuarios({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
+      document.getElementById("usuarios-aula").hidden = !vista.activa;
+      document.getElementById("estado-usuarios").textContent = vista.mensaje;
+      document.getElementById("cantidad-usuarios").textContent = vista.usuarios.length + " usuarios consultados";
+      document.getElementById("mas-usuarios").hidden = vista.siguiente === null;
+      document.getElementById("mas-usuarios").disabled = vista.ocupada;
+      document.getElementById("actualizar-usuarios").disabled = vista.ocupada;
+      document.getElementById("lista-usuarios").replaceChildren(...vista.usuarios.map(usuario => {
+        const fila = document.createElement("li"), texto = document.createElement("p"), boton = document.createElement("button");
+        texto.textContent = usuario.nombre + " · " + usuario.correo + " · " + (usuario.activo ? "Activo" : "Inactivo");
+        boton.type = "button"; boton.className = "boton secundario"; boton.textContent = "Ver detalle de " + usuario.nombre;
+        boton.disabled = vista.ocupada; boton.addEventListener("click", () => { void usuariosAdmin.consultar(usuario.id); });
+        fila.append(texto, boton); return fila;
+      }));
+      const detalle = document.getElementById("detalle-usuario"); detalle.replaceChildren(); detalle.hidden = !vista.detalle;
+      if (vista.detalle) {
+        const etiquetas = { administradores: "Administrador", responsables_institucion: "Responsable de institucion", docentes: "Docente", estudiantes: "Estudiante" };
+        const titulo = document.createElement("h3"); titulo.textContent = vista.detalle.nombre; detalle.append(titulo);
+        for (const texto of [vista.detalle.correo, vista.detalle.activo ? "Cuenta activa" : "Cuenta inactiva", "Roles: " + (vista.detalle.roles.map(r => etiquetas[r]).join(", ") || "Sin roles asignados")]) {
+          const campo = document.createElement("p"); campo.textContent = texto; detalle.append(campo);
+        }
+      }
+    } });
+    document.getElementById("abrir-usuarios").addEventListener("click", () => {
+      void usuariosAdmin.abrir(perfilActivo?.roles); document.getElementById("titulo-usuarios").focus();
+    });
+    document.getElementById("cerrar-usuarios").addEventListener("click", () => { usuariosAdmin.limpiar(); document.getElementById("abrir-usuarios").focus(); });
+    document.getElementById("mas-usuarios").addEventListener("click", () => { void usuariosAdmin.cargar(); });
+    document.getElementById("actualizar-usuarios").addEventListener("click", () => { void usuariosAdmin.cargar(true); });
     const notificaciones = crearControlNotificaciones({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
       document.getElementById("estado-notificaciones").textContent = vista.mensaje;
       document.getElementById("cantidad-notificaciones").textContent = `${vista.sinLeerConsultadas} sin leer entre los avisos consultados`;
@@ -454,7 +485,7 @@ async function prepararAcceso() {
       tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultadosDocente.limpiar(); resultado.limpiar(); intento.limpiar();
       materiales.limpiar();
       entrega.limpiar();
-      cursos.limpiar(); gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
+      cursos.limpiar(); gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); usuariosAdmin.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
       mostrar({ estado: "error", mensaje: codigo === 401
         ? "Tu sesión venció. Ingresa nuevamente para continuar."
         : "No tienes acceso a los cursos. Consulta al responsable de tu institución." });
@@ -1049,7 +1080,7 @@ async function prepararAcceso() {
           tareas.limpiar(); revision.limpiar(); evaluaciones.limpiar(); resultadosDocente.limpiar(); resultado.limpiar(); intento.limpiar();
           materiales.limpiar();
           entrega.limpiar();
-          cursos.limpiar(); gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
+          cursos.limpiar(); gestionTareas.limpiar(); cargaMateriales.limpiar(); gestionPreguntas.limpiar(); gestionEvaluaciones.limpiar(); gestionClases.limpiar(); gestionCursos.limpiar(); inscripciones.limpiar(); notificaciones.limpiar(); usuariosAdmin.limpiar(); document.getElementById("notificaciones-aula").hidden = true;
         }
         mostrar(vista);
         if (vista.estado === "autenticada") void cursos.cargar();
