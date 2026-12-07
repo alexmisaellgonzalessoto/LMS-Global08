@@ -238,6 +238,13 @@
           <label><input id="confirmar-publicacion-evaluacion" type="checkbox" disabled> Revise las preguntas y confirmo que quiero publicar esta evaluacion. Despues no podre cambiar sus preguntas.</label>
           <button id="publicar-evaluacion" class="boton principal" type="button" disabled>Publicar evaluacion</button>
           <button id="actualizar-preguntas-docente" class="boton secundario" type="button">Actualizar preguntas</button>
+          <section id="eliminar-pregunta-panel" aria-label="Confirmar eliminacion de pregunta" hidden>
+            <p id="pregunta-a-eliminar" tabindex="-1"></p>
+            <p>Esta accion elimina la pregunta y sus opciones del borrador seleccionado.</p>
+            <label><input id="confirmar-eliminar-pregunta" type="checkbox" disabled> Confirmo que quiero eliminar esta pregunta.</label>
+            <button id="eliminar-pregunta-confirmada" class="boton secundario" type="button" disabled>Eliminar pregunta del borrador</button>
+            <button id="cancelar-eliminar-pregunta" class="volver-cursos" type="button">Cancelar eliminacion</button>
+          </section>
           <ul id="lista-preguntas-docente" class="lista-clases" aria-label="Preguntas y respuestas del docente"></ul>
           <button id="mas-preguntas-docente" class="boton secundario" type="button" hidden>Mostrar mas preguntas</button>
           <form id="formulario-pregunta">

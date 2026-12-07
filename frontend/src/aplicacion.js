@@ -645,6 +645,12 @@ async function prepararAcceso() {
       document.getElementById("gestion-preguntas").hidden = !vista.activa;
       document.getElementById("titulo-gestion-preguntas").textContent = `Preguntas: ${vista.titulo}`;
       document.getElementById("estado-gestion-preguntas").textContent = vista.mensaje;
+      document.getElementById("eliminar-pregunta-panel").hidden = vista.eliminacion === null;
+      document.getElementById("pregunta-a-eliminar").textContent = vista.eliminacion ? `${vista.eliminacion.orden}. ${vista.eliminacion.enunciado}` : "";
+      document.getElementById("confirmar-eliminar-pregunta").checked = false;
+      document.getElementById("confirmar-eliminar-pregunta").disabled = !vista.puedeEliminar;
+      document.getElementById("eliminar-pregunta-confirmada").disabled = !vista.puedeEliminar;
+      document.getElementById("cancelar-eliminar-pregunta").disabled = vista.ocupada || vista.eliminacionIncierta;
       document.getElementById("publicar-evaluacion").disabled = !vista.puedePublicar;
       document.getElementById("confirmar-publicacion-evaluacion").disabled = !vista.puedePublicar;
       document.getElementById("confirmar-publicacion-evaluacion").checked = false;
@@ -684,7 +690,13 @@ async function prepararAcceso() {
         editar.addEventListener("click", () => {
           if (gestionPreguntas.elegirPregunta(p.id)) document.getElementById("enunciado-pregunta").focus();
         });
-        fila.append(titulo, puntaje, opciones, editar); return fila;
+        const eliminar = document.createElement("button"); eliminar.type = "button"; eliminar.className = "boton secundario";
+        eliminar.textContent = "Elegir para eliminar"; eliminar.disabled = !vista.puedeElegir;
+        eliminar.setAttribute("aria-label", `Elegir pregunta ${p.orden} para eliminar`);
+        eliminar.addEventListener("click", () => {
+          if (gestionPreguntas.elegirEliminacion(p.id)) document.getElementById("pregunta-a-eliminar").focus();
+        });
+        fila.append(titulo, puntaje, opciones, editar, eliminar); return fila;
       }));
     } });
     abrirPreguntas = evaluacion => {
@@ -705,6 +717,11 @@ async function prepararAcceso() {
     document.getElementById("formulario-pregunta").addEventListener("submit", evento => { evento.preventDefault(); editarPregunta(); void gestionPreguntas.guardar(); });
     document.getElementById("nueva-pregunta").addEventListener("click", () => { gestionPreguntas.nueva(); });
     document.getElementById("cancelar-edicion-pregunta").addEventListener("click", () => { gestionPreguntas.nueva(); });
+    document.getElementById("cancelar-eliminar-pregunta").addEventListener("click", () => { gestionPreguntas.cancelarEliminacion(); });
+    document.getElementById("eliminar-pregunta-confirmada").addEventListener("click", () => {
+      if (document.getElementById("confirmar-eliminar-pregunta").checked) void gestionPreguntas.eliminar(true);
+      else document.getElementById("estado-gestion-preguntas").textContent = "Confirma la pregunta seleccionada antes de eliminarla del borrador.";
+    });
     document.getElementById("publicar-evaluacion").addEventListener("click", () => {
       if (document.getElementById("confirmar-publicacion-evaluacion").checked) void gestionPreguntas.publicarEvaluacion(true);
       else document.getElementById("estado-gestion-preguntas").textContent = "Confirma primero que quieres publicar la evaluacion para los estudiantes.";
