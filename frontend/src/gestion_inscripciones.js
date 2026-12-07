@@ -45,14 +45,23 @@ export function crearGestionInscripciones({ api, mostrar, alPerderAcceso = () =>
       limpiar(); curso = { id: nuevoCurso.id, nombre: nuevoCurso.nombre }; return cargar();
     },
     elegir(usuarioId, rol) {
-      const usuario = usuarios.find(u => u.id === usuarioId && u.activo);
-      if (!curso || ocupada || !usuario || !["docentes", "estudiantes"].includes(rol)) return false;
+      const usuario = usuarios.find(u => u.id === usuarioId && (u.activo || rol === "retirar"));
+      if (!curso || ocupada || !usuario || !["docentes", "estudiantes", "retirar"].includes(rol)) return false;
       seleccion = { id: usuario.id, nombre: usuario.nombre, correo: usuario.correo, rol };
-      publicar("lista", "Revisa el usuario, el curso y el rol antes de confirmar. Esta accion asigna o cambia su rol en el curso."); return true;
+      publicar("lista", rol === "retirar"
+        ? "Confirma que quieres retirar la inscripcion de este usuario en el curso. Si estaba inscrito, perdera el acceso como participante. Su cuenta y sus entregas se conservan."
+        : "Revisa el usuario, el curso y el rol antes de confirmar. Esta accion asigna o cambia su rol en el curso."); return true;
     },
     inscribir(confirmada = false) {
       if (!seleccion || confirmada !== true) return Promise.resolve(false);
       return ejecutar(async vigente => {
+        if (seleccion.rol === "retirar") {
+          const datos = await api.retirarParticipante(curso.id, seleccion.id); if (!vigente()) return;
+          if (!datos || typeof datos !== "object" || Array.isArray(datos) || Object.keys(datos).length) throw new Error();
+          const nombre = seleccion.nombre; seleccion = null;
+          publicar("lista", `Retiro confirmado: ${nombre} no tiene una inscripcion como participante en ${curso.nombre}.`);
+          return;
+        }
         const datos = await api.inscribirParticipante(curso.id, seleccion.id, seleccion.rol); if (!vigente()) return;
         const p = datos?.participante;
         if (!p || p.curso_id !== curso.id || p.usuario_id !== seleccion.id || p.rol !== seleccion.rol) throw new Error();

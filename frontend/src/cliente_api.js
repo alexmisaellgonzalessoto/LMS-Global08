@@ -30,7 +30,7 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
   const prefijo = base.pathname.replace(/\/+$/, "");
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  async function consultar(ruta, despues = null, { metodo = "GET", contenido } = {}) {
+  async function consultar(ruta, despues = null, { metodo = "GET", contenido, sinContenido = false } = {}) {
     if (despues !== null && (typeof despues !== "string" || !uuid.test(despues))) throw new ErrorApi(400);
     const destino = new URL(base);
     destino.pathname = `${prefijo}${ruta}`;
@@ -58,6 +58,10 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       throw new ErrorApi(0);
     }
     if (!respuesta.ok) throw new ErrorApi(respuesta.status);
+    if (sinContenido) {
+      if (respuesta.status !== 204) throw new ErrorApi(502);
+      return {};
+    }
     try {
       if (!/^application\/json(?:\s*;|$)/i.test(respuesta.headers.get("content-type") || "")) throw new Error();
       const datos = await respuesta.json();
@@ -88,6 +92,10 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    retirarParticipante(cursoId, usuarioId) {
+      if (![cursoId, usuarioId].every(valor => typeof valor === "string" && uuid.test(valor))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/academico/cursos/${cursoId}/participantes/${usuarioId}`, null, { metodo: "DELETE", sinContenido: true });
+    },
     listarUsuarios: (despues = null) => consultar("/api/usuarios", despues),
     inscribirParticipante(cursoId, usuarioId, rol) {
       if (![cursoId, usuarioId].every(valor => typeof valor === "string" && uuid.test(valor)) || !["estudiantes", "docentes"].includes(rol)) return Promise.reject(new ErrorApi(400));

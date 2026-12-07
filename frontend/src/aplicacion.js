@@ -783,25 +783,26 @@ async function prepararAcceso() {
     const cursos = crearControlCursos({ api, mostrar: mostrarCursos, alPerderAcceso: perderAcceso });
     const inscripciones = crearGestionInscripciones({ api, alPerderAcceso: perderAcceso, mostrar: vista => {
       document.getElementById("inscripciones-curso").hidden = !vista.activa;
-      document.getElementById("titulo-inscripciones").textContent = vista.curso ? `Inscribir participantes en ${vista.curso.nombre}` : "";
+      document.getElementById("titulo-inscripciones").textContent = vista.curso ? `Gestionar participantes en ${vista.curso.nombre}` : "";
       document.getElementById("estado-inscripciones").textContent = vista.mensaje;
       document.getElementById("mas-usuarios-inscripcion").hidden = vista.siguiente === null;
       document.getElementById("mas-usuarios-inscripcion").disabled = vista.ocupada;
       document.getElementById("reintentar-inscripciones").hidden = vista.estado !== "error";
       document.getElementById("confirmar-inscripcion").disabled = !vista.seleccion || vista.ocupada;
+      document.getElementById("confirmar-inscripcion").textContent = vista.seleccion?.rol === "retirar" ? "Confirmar retiro del curso" : "Confirmar inscripcion";
       document.getElementById("aceptar-inscripcion").checked = false;
       document.getElementById("aceptar-inscripcion").disabled = !vista.seleccion || vista.ocupada;
       document.getElementById("resumen-inscripcion").textContent = vista.seleccion
-        ? `${vista.seleccion.nombre} (${vista.seleccion.correo}), rol ${vista.seleccion.rol === "docentes" ? "docente" : "estudiante"}, curso ${vista.curso.nombre}.` : "";
+        ? `${vista.seleccion.nombre} (${vista.seleccion.correo}), ${vista.seleccion.rol === "retirar" ? "retirar inscripcion" : `rol ${vista.seleccion.rol === "docentes" ? "docente" : "estudiante"}`}, curso ${vista.curso.nombre}.` : "";
       const lista = document.getElementById("usuarios-inscripcion"); lista.setAttribute("aria-busy", String(vista.ocupada));
       lista.replaceChildren(...vista.usuarios.map(u => {
         const fila = document.createElement("li"); fila.className = "tarjeta-clase";
         const nombre = document.createElement("h3"); nombre.textContent = u.nombre;
         const correo = document.createElement("p"); correo.textContent = `${u.correo}${u.activo ? "" : " (Usuario inactivo)"}`;
         fila.append(nombre, correo);
-        for (const [rol, etiqueta] of [["estudiantes", "Elegir como estudiante"], ["docentes", "Elegir como docente"]]) {
+        for (const [rol, etiqueta] of [["estudiantes", "Elegir como estudiante"], ["docentes", "Elegir como docente"], ["retirar", "Elegir para retirar del curso"]]) {
           const boton = document.createElement("button"); boton.type = "button"; boton.className = "boton secundario";
-          boton.textContent = etiqueta; boton.disabled = !u.activo || vista.ocupada;
+          boton.textContent = etiqueta; boton.disabled = (!u.activo && rol !== "retirar") || vista.ocupada;
           boton.addEventListener("click", () => { inscripciones.elegir(u.id, rol); }); fila.append(boton);
         }
         return fila;
@@ -816,7 +817,7 @@ async function prepararAcceso() {
     document.getElementById("cerrar-inscripciones").addEventListener("click", () => { inscripciones.limpiar(); document.getElementById("gestionar-inscripciones").focus(); });
     document.getElementById("confirmar-inscripcion").addEventListener("click", () => {
       if (document.getElementById("aceptar-inscripcion").checked) void inscripciones.inscribir(true);
-      else document.getElementById("estado-inscripciones").textContent = "Confirma la asignacion del rol antes de guardar la inscripcion.";
+      else document.getElementById("estado-inscripciones").textContent = "Confirma el usuario, el curso y la accion elegida antes de continuar.";
     });
     const gestionCursos = crearGestionCursos({ api, alPerderAcceso: perderAcceso,
       alCambiar: () => { cursos.limpiar(); void cursos.cargar(); }, mostrar: vista => {
