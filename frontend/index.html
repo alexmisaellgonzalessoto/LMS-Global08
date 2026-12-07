@@ -230,6 +230,30 @@
         <p id="estado-evaluaciones" class="estado" role="status" aria-live="polite"></p>
         <button id="nueva-evaluacion" class="boton secundario" type="button" hidden>Crear evaluacion en borrador</button>
         <button id="actualizar-lista-evaluaciones" class="volver-cursos" type="button">Actualizar evaluaciones</button>
+        <section id="gestion-preguntas" aria-labelledby="titulo-gestion-preguntas" hidden>
+          <button id="cerrar-gestion-preguntas" class="volver-cursos" type="button">Cerrar preguntas</button>
+          <h3 id="titulo-gestion-preguntas" tabindex="-1"></h3>
+          <p id="estado-gestion-preguntas" class="estado" role="status" aria-live="polite"></p>
+          <button id="actualizar-preguntas-docente" class="boton secundario" type="button">Actualizar preguntas</button>
+          <ul id="lista-preguntas-docente" class="lista-clases" aria-label="Preguntas y respuestas del docente"></ul>
+          <button id="mas-preguntas-docente" class="boton secundario" type="button" hidden>Mostrar mas preguntas</button>
+          <form id="formulario-pregunta">
+            <fieldset id="campos-pregunta">
+              <legend>Agregar una pregunta al borrador</legend>
+              <label>Enunciado <textarea id="enunciado-pregunta" maxlength="4000" rows="4" required></textarea></label>
+              <label>Posicion <input id="orden-pregunta" type="number" min="1" max="2147483647" step="1" required></label>
+              <label>Puntaje <input id="puntaje-pregunta" type="number" min="0.01" max="99999.99" step="0.01" required></label>
+              <label>Cantidad de opciones <select id="cantidad-opciones"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+              <div id="fila-opcion-0"><label>Opcion 1 <textarea id="texto-opcion-0" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-0" name="correcta-pregunta" type="radio" value="0"> Esta es la respuesta correcta</label></div>
+              <div id="fila-opcion-1"><label>Opcion 2 <textarea id="texto-opcion-1" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-1" name="correcta-pregunta" type="radio" value="1"> Esta es la respuesta correcta</label></div>
+              <div id="fila-opcion-2"><label>Opcion 3 <textarea id="texto-opcion-2" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-2" name="correcta-pregunta" type="radio" value="2"> Esta es la respuesta correcta</label></div>
+              <div id="fila-opcion-3"><label>Opcion 4 <textarea id="texto-opcion-3" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-3" name="correcta-pregunta" type="radio" value="3"> Esta es la respuesta correcta</label></div>
+              <div id="fila-opcion-4"><label>Opcion 5 <textarea id="texto-opcion-4" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-4" name="correcta-pregunta" type="radio" value="4"> Esta es la respuesta correcta</label></div>
+              <div id="fila-opcion-5"><label>Opcion 6 <textarea id="texto-opcion-5" maxlength="2000" rows="2"></textarea></label><label><input id="correcta-opcion-5" name="correcta-pregunta" type="radio" value="5"> Esta es la respuesta correcta</label></div>              <button class="boton principal" type="submit">Guardar pregunta</button>
+            </fieldset>
+          </form>
+          <button id="nueva-pregunta" class="boton secundario" type="button" hidden>Preparar otra pregunta</button>
+        </section>
         <section id="gestion-evaluacion" aria-labelledby="titulo-gestion-evaluacion" hidden>
           <button id="cerrar-gestion-evaluacion" class="volver-cursos" type="button">Cerrar formulario de evaluacion</button>
           <h3 id="titulo-gestion-evaluacion" tabindex="-1">Crear o editar borrador de evaluacion</h3>

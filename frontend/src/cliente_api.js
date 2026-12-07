@@ -92,6 +92,21 @@ export function crearClienteApi({ urlBase, obtenerToken, solicitar = globalThis.
       return consultar(`${ruta}/${archivoId}/${accion}`, null, { metodo: accion === "carga" ? "POST" : "PUT", contenido: {} });
     },
     obtenerPerfil: () => consultar("/api/usuarios/perfil"),
+    listarPreguntasDocente(cursoId, evaluacionId, despues = null) {
+      if (![cursoId, evaluacionId].every(v => typeof v === "string" && uuid.test(v))) return Promise.reject(new ErrorApi(400));
+      return consultar(`/api/evaluaciones/cursos/${cursoId}/${evaluacionId}/preguntas`, despues);
+    },
+    agregarPregunta(cursoId, evaluacionId, pregunta) {
+      if (![cursoId, evaluacionId].every(v => typeof v === "string" && uuid.test(v)) || !pregunta || typeof pregunta.enunciado !== "string" ||
+          !pregunta.enunciado.trim() || pregunta.enunciado.length > 4000 || !Number.isInteger(pregunta.orden) || pregunta.orden < 1 || pregunta.orden > 2147483647 ||
+          typeof pregunta.puntaje !== "number" || !Number.isFinite(pregunta.puntaje) || pregunta.puntaje <= 0 || pregunta.puntaje > 99999.99 || Number(pregunta.puntaje.toFixed(2)) !== pregunta.puntaje ||
+          !Array.isArray(pregunta.opciones) || pregunta.opciones.length < 2 || pregunta.opciones.length > 6 ||
+          pregunta.opciones.some(o => !o || typeof o.texto !== "string" || !o.texto.trim() || o.texto.length > 2000 || typeof o.correcta !== "boolean") ||
+          pregunta.opciones.filter(o => o.correcta).length !== 1 || new Set(pregunta.opciones.map(o => o.texto.trim().toLowerCase())).size !== pregunta.opciones.length) return Promise.reject(new ErrorApi(400));
+      const { enunciado, orden, puntaje } = pregunta;
+      return consultar(`/api/evaluaciones/cursos/${cursoId}/${evaluacionId}/preguntas`, null, { metodo: "POST",
+        contenido: { enunciado, orden, puntaje, opciones: pregunta.opciones.map(({ texto, correcta }) => ({ texto, correcta })) } });
+    },
     guardarEvaluacion(cursoId, evaluacionId, titulo, descripcion, apertura, cierre) {
       const horario = valor => typeof valor === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(valor) && Number.isFinite(Date.parse(valor));
       if (typeof cursoId !== "string" || !uuid.test(cursoId) || (evaluacionId !== null && (typeof evaluacionId !== "string" || !uuid.test(evaluacionId))) ||

@@ -98,7 +98,7 @@ async function atenderEvaluaciones(solicitud, respuesta, ruta, servicio) {
       return true;
     }
     if (pregunta) {
-      const contenido = await leerJson(solicitud);
+      const contenido = await leerJson(solicitud, { limite: 131072 });
       const datos = await servicio.agregarPregunta(solicitud.tokenAcceso, solicitud.usuario.id, pregunta[1], pregunta[2], contenido);
       respuesta.writeHead(datos ? 201 : 404);
       respuesta.end(JSON.stringify(datos ? { pregunta: datos } : { mensaje: "Evaluacion o curso no encontrado." }));
