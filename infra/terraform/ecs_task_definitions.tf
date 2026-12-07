@@ -29,6 +29,12 @@ resource "aws_ecs_task_definition" "microservicios" {
       { name = "PORT", value = "3000" },
       { name = "NODE_ENV", value = "production" },
       { name = "AWS_REGION", value = var.aws_region },
+      { name = "SERVICIO", value = each.key },
+      { name = "DB_HOST", value = aws_rds_cluster.aurora.endpoint },
+      { name = "DB_PORT", value = tostring(aws_rds_cluster.aurora.port) },
+      { name = "DB_NAME", value = aws_rds_cluster.aurora.database_name },
+      { name = "DB_CA_CERT", value = var.microservicios_db_ca_cert },
+      { name = "DB_POOL_MAX", value = "5" },
       { name = "COGNITO_USER_POOL_ID", value = aws_cognito_user_pool.lms.id },
       { name = "COGNITO_CLIENT_ID", value = aws_cognito_user_pool_client.frontend.id }
       ], each.key == "tareas" ? [
@@ -36,6 +42,11 @@ resource "aws_ecs_task_definition" "microservicios" {
       ] : [], each.key == "archivos" ? [
       { name = "S3_MATERIALES_BUCKET", value = aws_s3_bucket.materiales.id }
     ] : [])
+
+    secrets = [
+      { name = "DB_USER", valueFrom = "${var.microservicios_db_secret_arns[each.key]}:username::" },
+      { name = "DB_PASSWORD", valueFrom = "${var.microservicios_db_secret_arns[each.key]}:password::" }
+    ]
 
     logConfiguration = {
       logDriver = "awslogs"
@@ -52,8 +63,20 @@ resource "aws_ecs_task_definition" "microservicios" {
     Servicio = each.key
   }
 
+  lifecycle {
+    precondition {
+      condition     = split(":", var.microservicios_db_secret_arns[each.key])[4] == split(":", aws_cloudwatch_event_bus.lms.arn)[4]
+      error_message = "Los secretos de conexion deben pertenecer a la cuenta del proyecto."
+    }
+    precondition {
+      condition     = var.microservicios_db_secret_arns[each.key] != try(aws_rds_cluster.aurora.master_user_secret[0].secret_arn, null)
+      error_message = "Los microservicios deben usar credenciales de aplicacion, no el secreto administrador de Aurora."
+    }
+  }
+
   depends_on = [
     aws_iam_role_policy_attachment.ecs_execution,
+    aws_iam_role_policy.ecs_execution_database,
     aws_iam_role_policy.archivos_materiales
   ]
 }
