@@ -55,6 +55,8 @@ resource "aws_ecs_service" "microservicios" {
     aws_vpc_security_group_egress_rule.load_balancer_to_ecs,
     aws_vpc_security_group_egress_rule.ecs_to_application_endpoints,
     aws_vpc_security_group_egress_rule.ecs_to_s3,
+    aws_vpc_security_group_egress_rule.ecs_https_public_services,
+    aws_route.application_nat,
     aws_vpc_endpoint.ecr,
     aws_vpc_endpoint.s3,
     aws_vpc_endpoint.cloudwatch
